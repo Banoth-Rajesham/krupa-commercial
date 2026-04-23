@@ -140,14 +140,14 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative', zIndex: 1 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem' }}>
-        <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem', gap: '1.5rem' }}>
+        <div style={{ minWidth: '280px' }}>
           <h1 className="title" style={{ fontSize: '2.5rem', background: 'linear-gradient(to right, #fff, #a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
             <TypewriterText text="CA Filing Ledger" style={{ background: 'linear-gradient(to right, #fff, #a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }} />
           </h1>
           <p style={{ color: 'var(--text-muted)' }}>Generate structured Excel reports for your Tax Auditor.</p>
         </div>
-        <div style={{ display: 'flex', gap: '1rem' }}>
+        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
           <button className="btn" onClick={onPreview} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'rgba(255,255,255,0.1)' }}>
             <Eye size={20} /> Preview Report
           </button>
@@ -157,7 +157,7 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }} className="custom-scroll">
         {['Sales', 'Purchase'].map(tab => (
           <button 
             key={tab}
@@ -170,7 +170,8 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
               color: activeSubTab === tab ? 'white' : 'var(--text-muted)',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.3s'
+              transition: 'all 0.3s',
+              whiteSpace: 'nowrap'
             }}
           >
             {tab} Bills
@@ -293,14 +294,14 @@ const EComFilingView = ({ bills, setBills, onPreview }) => {
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative', zIndex: 1 }}>
       {/* HEADER - matches CA Filing exactly */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem' }}>
-        <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem', gap: '1.5rem' }}>
+        <div style={{ minWidth: '280px' }}>
           <h1 className="title" style={{ fontSize: '2.5rem', background: 'linear-gradient(to right, #fff, #60a5fa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
             <TypewriterText key={platform} text={`${platform} Filing Ledger`} style={{ background: 'linear-gradient(to right, #fff, #60a5fa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }} />
           </h1>
           <p style={{ color: 'var(--text-muted)' }}>Manage your {platform} marketplace sales reports for tax filing.</p>
         </div>
-        <div style={{ display: 'flex', gap: '1rem' }}>
+        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
           <button className="btn" onClick={onPreview} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'rgba(255,255,255,0.1)' }}>
             <Eye size={20} /> Preview Report
           </button>
@@ -398,7 +399,7 @@ const EComFilingView = ({ bills, setBills, onPreview }) => {
 function App() {
   const [activeTab, setActiveTab] = useState('Dashboard');
   const [generatorType, setGeneratorType] = useState('GST'); 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [history, setHistory] = useState(() => {
     const saved = localStorage.getItem('invoice_history');
@@ -417,7 +418,18 @@ function App() {
 
   React.useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
+    const handleResize = () => {
+      if (window.innerWidth > 1024) {
+        setIsSidebarOpen(true);
+      } else {
+        setIsSidebarOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('resize', handleResize);
+    };
   }, []);
 
   const today = new Date();
@@ -503,11 +515,14 @@ function App() {
 
   return (
     <div className="app-container custom-scroll">
-      {!isSidebarOpen && (
-        <button className="mobile-menu-btn" onClick={toggleSidebar} style={{ position: 'fixed', top: '1rem', left: '1rem', zIndex: 999 }}>
-          <Menu size={24} />
-        </button>
-      )}
+      <div 
+        className={`sidebar-overlay ${isSidebarOpen && window.innerWidth <= 1024 ? 'active' : ''}`} 
+        onClick={() => setIsSidebarOpen(false)}
+      ></div>
+
+      <button className="mobile-menu-btn" onClick={toggleSidebar}>
+        <Menu size={24} />
+      </button>
 
       <aside className={`sidebar ${isSidebarOpen ? 'mobile-active' : ''}`}>
         <div className="sidebar-logo">
@@ -584,7 +599,7 @@ function App() {
 
         {activeTab === 'Dashboard' && (
           <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative', zIndex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2.5rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2.5rem', gap: '1.5rem' }}>
               <div>
                 <h1 className="title" style={{ fontSize: '2.5rem', marginBottom: '0.5rem', background: 'linear-gradient(to right, #fff, #a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
                 <TypewriterText text="Business Overview" style={{ background: 'linear-gradient(to right, #fff, #a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }} speed={60} />
@@ -676,16 +691,16 @@ function App() {
                 </div>
               </div>
 
-              <div className="glass-panel stunning-card" style={{ padding: '2rem' }}>
-                <h3 style={{ fontSize: '1rem', color: '#a78bfa', marginBottom: '2rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Document Analysis</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.5rem' }}>
-                  <div style={{ padding: '1.25rem', background: 'rgba(138,43,226,0.05)', borderRadius: '16px', borderLeft: '4px solid var(--primary)' }}>
-                    <div style={{ fontSize: '2rem', fontWeight: 800 }}>{history.filter(h => h.type === 'GST').length + 124}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total GST Invoices</div>
+              <div className="glass-panel stunning-card" style={{ padding: '1.5rem' }}>
+                <h3 style={{ fontSize: '1rem', color: '#a78bfa', marginBottom: '1.5rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Document Analysis</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1rem' }}>
+                  <div style={{ padding: '1rem', background: 'rgba(138,43,226,0.05)', borderRadius: '16px', borderLeft: '4px solid var(--primary)' }}>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'GST').length + 124}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total GST Invoices</div>
                   </div>
-                  <div style={{ padding: '1.25rem', background: 'rgba(0,240,255,0.05)', borderRadius: '16px', borderLeft: '4px solid #00f0ff' }}>
-                    <div style={{ fontSize: '2rem', fontWeight: 800 }}>{history.filter(h => h.type === 'WorkOrder').length + 48}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total Work Orders</div>
+                  <div style={{ padding: '1rem', background: 'rgba(0,240,255,0.05)', borderRadius: '16px', borderLeft: '4px solid #00f0ff' }}>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'WorkOrder').length + 48}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total Work Orders</div>
                   </div>
                 </div>
               </div>
@@ -861,11 +876,11 @@ function App() {
 
       {/* FLIPKART PREVIEW MODAL */}
       {isEcomPreviewOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(15px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}>
-          <div className="glass-panel" style={{ width: '97%', maxHeight: '95vh', overflowY: 'auto', padding: '2rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Flipkart Filing — Report Preview</h2>
-              <div style={{ display: 'flex', gap: '1rem' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(15px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: window.innerWidth <= 640 ? '0.5rem' : '2rem' }}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '1200px', maxHeight: '95vh', overflowY: 'auto', padding: window.innerWidth <= 640 ? '1rem' : '2rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '1rem' }}>
+              <h2 style={{ fontSize: window.innerWidth <= 640 ? '1.1rem' : '1.5rem', fontWeight: 800 }}>Flipkart Filing — Report Preview</h2>
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button className="btn" onClick={() => {
                   const flipkartBills = ecomBills.filter(b => b.platform === 'Flipkart');
                   const headers = ["Beneficiary Name", "Month of supply", "Buyer Invoice ID", "Order ID", "HSN Code", "Item Quantity", "Usual Price", "Rate", "CGST Amount", "SGST Amount (Or UTGST as applicable)", "IGST Amount", "Customer's Delivery State"];
@@ -916,12 +931,12 @@ function App() {
         <div style={{ 
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
           background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(15px)', 
-          zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem' 
+          zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: window.innerWidth <= 640 ? '0.5rem' : '2rem' 
         }}>
-          <div className="glass-panel" style={{ width: '95%', maxHeight: '95vh', overflowY: 'auto', padding: '2rem', position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Master Report Preview</h2>
-              <div style={{ display: 'flex', gap: '1rem' }}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '1200px', maxHeight: '95vh', overflowY: 'auto', padding: window.innerWidth <= 640 ? '1rem' : '2rem', position: 'relative' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '1rem' }}>
+              <h2 style={{ fontSize: window.innerWidth <= 640 ? '1.1rem' : '1.5rem', fontWeight: 800 }}>Master Report Preview</h2>
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button className="btn" onClick={() => {
                   // Trigger export from here
                   const purchaseBills = caBills.filter(b => b.type === 'Purchase');

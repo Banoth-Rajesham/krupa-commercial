@@ -53,7 +53,7 @@ body {
 /* SIDEBAR REDESIGN BASED ON GUIDE */
 .sidebar {
   width: 280px;
-  background: rgba(15, 15, 25, 0.4);
+  background: rgba(15, 15, 25, 0.95);
   backdrop-filter: blur(24px);
   border: 1px solid var(--glass-border);
   border-radius: 24px;
@@ -64,9 +64,28 @@ body {
   margin: 1rem;
   position: sticky;
   top: 1rem;
-  transition: all 0.3s ease;
-  z-index: 1000;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 1001;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.sidebar-overlay.active {
+  display: block;
+  opacity: 1;
 }
 
 .sidebar-logo {
@@ -275,17 +294,40 @@ main {
   background: #0a0a14;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .sidebar {
     position: fixed;
-    left: -280px;
+    left: -320px;
     top: 0;
+    margin: 0;
+    height: 100vh;
+    border-radius: 0 24px 24px 0;
+    z-index: 1001;
   }
   .sidebar.mobile-active {
     left: 0;
   }
-  main {
+  .app-container > main {
+    padding: 1.5rem;
+  }
+  
+  .mobile-menu-btn {
+    display: flex !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-container > main {
     padding: 1rem;
+    padding-top: 4rem;
+  }
+  
+  .title {
+    font-size: 1.75rem !important;
+  }
+  
+  .subtitle {
+    font-size: 0.9rem !important;
   }
 }
 
@@ -296,7 +338,8 @@ main {
 .grid-4 { grid-template-columns: repeat(4, 1fr); }
 
 @media (max-width: 1024px) {
-  .grid-4, .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 640px) {
@@ -319,6 +362,21 @@ main {
   padding: 0.75rem 1.5rem;
   border-radius: 10px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.mobile-menu-btn {
+  display: none;
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 1000;
+  background: var(--surface-dark);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 0.75rem;
+  color: white;
+  backdrop-filter: blur(12px);
   cursor: pointer;
 }
 
