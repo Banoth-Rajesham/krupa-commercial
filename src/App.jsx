@@ -2,9 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   FileText, ClipboardList, Send, Download, Plus, Trash2, Home, 
   Search, X, Receipt, TrendingUp, FileSpreadsheet, DownloadCloud,
-  ChevronRight, Calendar as CalendarIcon, Save, Menu, Eye, ShoppingBag, Printer
+  ChevronRight, Calendar as CalendarIcon, Save, Menu, Eye, ShoppingBag, Printer, UploadCloud
 } from 'lucide-react';
 import './index.css';
+
+import * as pdfjsLib from 'pdfjs-dist';
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+import Tesseract from 'tesseract.js';
 
 // Importing from the new separate folders
 import { generateGSTInvoice } from './generators/GSTInvoice';
@@ -51,10 +55,6 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
     taxableValue: ''
   });
 
-  useEffect(() => {
-    localStorage.setItem('ca_bills', JSON.stringify(bills));
-  }, [bills]);
-
   const addBill = () => {
     if (!newBill.name || !newBill.taxableValue) return;
     const taxable = parseFloat(newBill.taxableValue) || 0;
@@ -64,7 +64,7 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
 
     const billEntry = {
       ...newBill,
-      id: Date.now(),
+      id: Date.now().toString(),
       type: activeSubTab,
       cgst: gst / 2,
       sgst: gst / 2,
@@ -73,11 +73,22 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
     };
 
     setBills([...bills, billEntry]);
+    fetch('http://localhost:5000/api/cabills', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(billEntry)
+    }).catch(console.error);
+
     setNewBill({ ...newBill, gstin: '', name: '', invoiceNo: '', taxableValue: '' });
   };
 
   const deleteBill = (id) => {
-    setBills(bills.filter(b => b.id !== id));
+    if (window.confirm("Are you sure you want to completely delete this entry from the Database and CA Filing?")) {
+      setBills(bills.filter(b => b.id !== id));
+      fetch(`http://localhost:5000/api/cabills/${id}`, { method: 'DELETE' })
+        .then(() => alert("Deleted successfully from DB!"))
+        .catch(console.error);
+    }
   };
 
   const exportToExcel = () => {
@@ -223,8 +234,8 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
                     <td style={{ color: '#a78bfa' }}>₹{bill.sgst.toFixed(2)}</td>
                     <td style={{ fontWeight: 700, color: '#10b981' }}>₹{bill.totalValue.toLocaleString()}</td>
                     <td>
-                      <button onClick={() => deleteBill(bill.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
-                        <Trash2 size={16} />
+                      <button title="Delete from DB" onClick={() => deleteBill(bill.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                        <Trash2 size={16} /> Delete
                       </button>
                     </td>
                   </tr>
@@ -397,24 +408,25 @@ const EComFilingView = ({ bills, setBills, onPreview }) => {
 };
 
 function App() {
-  const [activeTab, setActiveTab] = useState('Dashboard');
-  const [generatorType, setGeneratorType] = useState('GST'); 
+  const [activeTab, setActiveTab] = useState(() => localStorage.getItem('activeTab') || 'Dashboard');
+  const [generatorType, setGeneratorType] = useState(() => localStorage.getItem('generatorType') || 'GST');
   const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [history, setHistory] = useState(() => {
-    const saved = localStorage.getItem('invoice_history');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [history, setHistory] = useState([]);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isEcomPreviewOpen, setIsEcomPreviewOpen] = useState(false);
-  const [caBills, setCaBills] = useState(() => {
-    const saved = localStorage.getItem('ca_bills');
-    return saved ? JSON.parse(saved) : [];
-  });
-  const [ecomBills, setEcomBills] = useState(() => {
-    const saved = localStorage.getItem('ecom_bills');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [caBills, setCaBills] = useState([]);
+  const [ecomBills, setEcomBills] = useState([]);
+
+  React.useEffect(() => {
+    fetch('http://localhost:5000/api/history').then(res => res.json()).then(data => {
+      if(Array.isArray(data)) setHistory(data);
+    }).catch(console.error);
+
+    fetch('http://localhost:5000/api/cabills').then(res => res.json()).then(data => {
+      if(Array.isArray(data)) setCaBills(data);
+    }).catch(console.error);
+  }, []);
 
   React.useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -435,10 +447,13 @@ function App() {
   const today = new Date();
   const dateStr = `${String(today.getDate()).padStart(2,'0')}-${String(today.getMonth()+1).padStart(2,'0')}-${today.getFullYear()}`;
 
-  const [invoiceData, setInvoiceData] = useState({
-    invoiceNo: 'KE0034',
-    customerName: 'BLUE STAR LIMITED',
-    customerAddress: 'Ashoka Raghupati Chambers, No 1-10-60-64\n4th Floor, S P Road, Begumpet,\nHyderabad,, Telangana- 500016 India\nState: TELANGANA Code: 36\nGSTIN No: 36AAACB4487D1ZT',
+  const [invoiceData, setInvoiceData] = useState(() => {
+    const saved = localStorage.getItem('invoice_draft');
+    if (saved) return JSON.parse(saved);
+    return {
+      invoiceNo: 'KE0034',
+      customerName: 'BLUE STAR LIMITED',
+      customerAddress: 'Ashoka Raghupati Chambers, No 1-10-60-64\n4th Floor, S P Road, Begumpet,\nHyderabad,, Telangana- 500016 India\nState: TELANGANA Code: 36\nGSTIN No: 36AAACB4487D1ZT',
     mobileNo: '',
     date: dateStr,
     customerGstn: '36AAACB4487D1ZT',
@@ -455,7 +470,122 @@ function App() {
     items: [
       { siNo: '1', description: 'BSL_LAB_MAT_AMC Service\nLabour&Material-AMC (Downloaded) SAC Code: 995469 Contract Type: RPC Period: 01.01.2026 To 31.03.2026', hsn: '', qty: 1, uom: 'AU', unitCost: 158492.53, gstRate: 18 }
     ]
+    };
   });
+
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadedPdfText, setUploadedPdfText] = useState(null);
+
+  const handlePdfUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    setIsUploading(true);
+    try {
+      if (file.type.startsWith('image/')) {
+        const result = await Tesseract.recognize(file, 'eng');
+        setUploadedPdfText(result.data.text);
+      } else if (file.type === 'application/pdf') {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let fullText = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const textContent = await page.getTextContent();
+          fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+        }
+        
+        if (fullText.trim().length < 20) {
+          alert("Warning: This PDF seems to be a scanned image with no actual text. For best results, please take a screenshot and upload it as an Image (JPG/PNG) instead.");
+        }
+        setUploadedPdfText(fullText);
+      } else {
+        alert("Please upload a PDF or an Image.");
+      }
+    } catch (err) {
+      console.error('Error parsing file:', err);
+      alert("There was an error reading the file. See console for details.");
+    } finally {
+      setIsUploading(false);
+      e.target.value = null;
+    }
+  };
+
+  const handleExtractAndFill = () => {
+    if (!uploadedPdfText) return;
+    const text = uploadedPdfText;
+    const updates = {};
+    
+    const invMatch = text.match(/Invoice\s*No\.?\s*([A-Z0-9-]+)/i);
+    if (invMatch) updates.invoiceNo = invMatch[1].trim();
+    
+    const customerMatch = text.match(/To\.?Customer\s*:\s*(.*?)(?=Address:|Mobile\s*No|Date:|GSTN|Email)/i);
+    if (customerMatch) updates.customerName = customerMatch[1].trim();
+    
+    const addressMatch = text.match(/Address:\s*(.*?)(?=Mobile\s*No|Date:|GSTN|Email)/i);
+    if (addressMatch) updates.customerAddress = addressMatch[1].trim();
+    
+    const mobileMatch = text.match(/Mobile\s*No\s*:\s*(\d+)/i);
+    if (mobileMatch) updates.mobileNo = mobileMatch[1].trim();
+    
+    const dateMatch = text.match(/Date:\s*([\d-]+)/i);
+    if (dateMatch) updates.date = dateMatch[1].trim();
+    
+    const gstinMatch = text.match(/GSTN\s*No\.?\s*([A-Z0-9]{15})/i);
+    if (gstinMatch) updates.customerGstn = gstinMatch[1].trim();
+    
+    const emailMatch = text.match(/Email\s*:\s*([^\s]+@[^\s]+)/i);
+    if (emailMatch) updates.customerEmail = emailMatch[1].trim();
+    
+    // Highly constrained regex to reject trailing amounts from previous rows (like '1,414.82') and tax labels
+    const itemRegex = /\b([1-9][0-9]?)\s+((?:(?!CGST|SGST|IGST|Total|Invoice|\.\d{2}\s)[A-Za-z0-9\s&/.,\-+()]){2,120}?)\s+(\d{1,5})\s+([\d,.]+)\s+(?:SGST|CGST|IGST)/gi;
+    const items = [];
+    let match;
+    while ((match = itemRegex.exec(text)) !== null) {
+      items.push({
+        siNo: match[1],
+        description: match[2].trim(),
+        qty: parseInt(match[3], 10),
+        unitCost: parseFloat(match[4].replace(/,/g, '')),
+        uom: 'Nos',
+        hsn: '',
+        gstRate: 18
+      });
+    }
+    
+    if (items.length > 0) updates.items = items;
+
+    if (!updates.customerGstn) {
+      const gstinMatches = text.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b/g);
+      if (gstinMatches) {
+        const otherGstn = gstinMatches.find(g => g !== invoiceData.fromGstn);
+        if (otherGstn) updates.customerGstn = otherGstn;
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      setInvoiceData(prev => ({ ...prev, ...updates }));
+    }
+    setUploadedPdfText(null); 
+  };
+
+  React.useEffect(() => {
+    localStorage.setItem('invoice_draft', JSON.stringify(invoiceData));
+    
+    fetch('http://localhost:5000/api/draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(invoiceData)
+    }).catch(() => {});
+  }, [invoiceData]);
+
+  React.useEffect(() => {
+    localStorage.setItem('activeTab', activeTab);
+  }, [activeTab]);
+
+  React.useEffect(() => {
+    localStorage.setItem('generatorType', generatorType);
+  }, [generatorType]);
 
   const handleField = (field, value) => setInvoiceData(prev => ({ ...prev, [field]: value }));
 
@@ -493,11 +623,71 @@ function App() {
     recordHistory();
   };
 
+  const handleSaveToDB = () => {
+    recordHistory();
+    alert("Saved to Database and CA Filing successfully!");
+  };
+
   const recordHistory = () => {
-    const entry = { date: invoiceData.date, id: invoiceData.invoiceNo, type: generatorType };
+    const entry = { 
+      date: invoiceData.date, 
+      id: invoiceData.invoiceNo, 
+      type: generatorType,
+      amount: Number(grandTotal),
+      customerName: invoiceData.customerName
+    };
+
+    fetch('http://localhost:5000/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry)
+    }).catch(console.error);
+
     setHistory(prev => {
-      if (prev.find(h => h.id === entry.id)) return prev;
+      if (prev.find(h => h.id === invoiceData.invoiceNo)) return prev;
       return [entry, ...prev];
+    });
+
+    setCaBills(prevBills => {
+      if (prevBills.find(b => b.invoiceNo === invoiceData.invoiceNo)) return prevBills;
+      
+      const taxableValue = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost)), 0);
+      const cgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
+      const sgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
+
+      const monthParts = invoiceData.date.split('-');
+      let monthStr = 'Apr-26';
+      if (monthParts.length === 3) {
+         const d = new Date(monthParts[2], parseInt(monthParts[1])-1, monthParts[0]);
+         if (!isNaN(d)) {
+           monthStr = d.toLocaleString('en-US', { month: 'short' }) + '-' + d.getFullYear().toString().slice(-2);
+         }
+      }
+
+      const newBill = {
+        id: Date.now().toString() + Math.random().toString(),
+        type: 'Sales',
+        month: monthStr,
+        gstin: invoiceData.customerGstn,
+        name: invoiceData.customerName,
+        invoiceNo: invoiceData.invoiceNo,
+        date: invoiceData.date,
+        hsn: invoiceData.items[0]?.hsn || '',
+        rate: invoiceData.items[0]?.gstRate || 18,
+        taxableValue: taxableValue.toFixed(2),
+        cgst: cgst,
+        sgst: sgst,
+        igst: 0,
+        totalValue: Number(grandTotal)
+      };
+
+      fetch('http://localhost:5000/api/cabills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newBill)
+      }).catch(console.error);
+
+      return [...prevBills, newBill];
     });
   };
 
@@ -512,6 +702,10 @@ function App() {
     const mailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${invoiceData.customerEmail}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent("Please find the attached invoice.")}`;
     window.open(mailUrl, '_blank');
   };
+
+  const totalGSTCollected = caBills
+    .filter(b => b.type === 'Sales')
+    .reduce((acc, bill) => acc + (Number(bill.cgst) || 0) + (Number(bill.sgst) || 0) + (Number(bill.igst) || 0), 0);
 
   return (
     <div className="app-container custom-scroll">
@@ -695,11 +889,11 @@ function App() {
                 <h3 style={{ fontSize: '1rem', color: '#a78bfa', marginBottom: '1.5rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Document Analysis</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1rem' }}>
                   <div style={{ padding: '1rem', background: 'rgba(138,43,226,0.05)', borderRadius: '16px', borderLeft: '4px solid var(--primary)' }}>
-                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'GST').length + 124}</div>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'GST').length}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total GST Invoices</div>
                   </div>
                   <div style={{ padding: '1rem', background: 'rgba(0,240,255,0.05)', borderRadius: '16px', borderLeft: '4px solid #00f0ff' }}>
-                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'WorkOrder').length + 48}</div>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800 }}>{history.filter(h => h.type === 'WorkOrder').length}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Total Work Orders</div>
                   </div>
                 </div>
@@ -714,7 +908,7 @@ function App() {
                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.5rem', background: 'linear-gradient(135deg, rgba(16,185,129,0.1), rgba(16,185,129,0.02))', borderRadius: '20px', border: '1px solid rgba(16,185,129,0.2)' }}>
                       <div>
                         <div style={{ color: '#10b981', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.5rem' }}>Total GST Collected</div>
-                        <div style={{ fontSize: '2.5rem', fontWeight: 900, color: '#10b981' }}>₹ 4,82,921.00</div>
+                        <div style={{ fontSize: '2.5rem', fontWeight: 900, color: '#10b981' }}>₹ {totalGSTCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                       </div>
                       <div style={{ background: 'rgba(16,185,129,0.1)', padding: '1rem', borderRadius: '50%' }}>
                         <TrendingUp color="#10b981" size={40} />
@@ -726,16 +920,24 @@ function App() {
                <div className="glass-panel">
                  <h3 style={{ marginBottom: '1.5rem' }}>Recent Activity</h3>
                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    {[1, 2, 3].map(i => (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid var(--glass-border)' }}>
-                        <div style={{ background: 'rgba(138,43,226,0.1)', padding: '0.5rem', borderRadius: '8px' }}><Receipt size={16} color="var(--primary)" /></div>
-                        <div>
-                          <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Invoice #KE-00{i}</div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Generated 2 hours ago</div>
+                    {history.length === 0 ? (
+                      <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '1rem' }}>No recent activity</div>
+                    ) : (
+                      history.slice(0, 3).map((item, index) => (
+                        <div key={item.id || index} style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid var(--glass-border)' }}>
+                          <div style={{ background: 'rgba(138,43,226,0.1)', padding: '0.5rem', borderRadius: '8px' }}>
+                            {item.type === 'GST' ? <Receipt size={16} color="var(--primary)" /> : <ClipboardList size={16} color="#00f0ff" />}
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{item.type === 'GST' ? 'Invoice' : 'WO'} #{item.id}</div>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{item.date}</div>
+                          </div>
+                          <div style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '0.85rem' }}>
+                            {item.amount ? `₹ ${item.amount.toLocaleString('en-IN')}` : '-'}
+                          </div>
                         </div>
-                        <div style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '0.85rem' }}>₹ {(15000 * i).toLocaleString()}</div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                  </div>
                </div>
             </div>
@@ -758,6 +960,9 @@ function App() {
                 </button>
                 <button title="Gmail" onClick={sendEmail} style={{ background: '#fff', border: '1px solid #ddd', borderRadius: '12px', padding: '10px', cursor: 'pointer', display: 'flex' }}>
                    <img src="https://upload.wikimedia.org/wikipedia/commons/7/7e/Gmail_icon_%282020%29.svg" width="24" height="24" alt="Mail" />
+                </button>
+                <button className="btn" style={{ background: '#10b981', borderColor: '#10b981' }} onClick={handleSaveToDB}>
+                  <Save size={18} /> Save to DB
                 </button>
                 <button className="btn" onClick={handleDownload}><Printer size={18} /> Download</button>
               </div>
@@ -801,6 +1006,35 @@ function App() {
                     <div className="form-group"><label>Bank Name</label><input className="input" value={invoiceData.bankHolder} onChange={e => handleField('bankHolder', e.target.value)} /></div>
                     <div className="form-group"><label>Account No.</label><input className="input" value={invoiceData.acNo} onChange={e => handleField('acNo', e.target.value)} /></div>
                     <div className="form-group"><label>IFSC Code</label><input className="input" value={invoiceData.ifsc} onChange={e => handleField('ifsc', e.target.value)} /></div>
+                    
+                    <div style={{ marginTop: '1.5rem' }}>
+                      <label style={{ display: 'block', marginBottom: '0.5rem', color: '#a78bfa', fontSize: '0.9rem', fontWeight: 600 }}>Auto-fill via PDF or Image</label>
+                      {!uploadedPdfText ? (
+                        <label style={{
+                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                          border: '2px dashed rgba(167, 139, 250, 0.4)', borderRadius: '16px', padding: '1.5rem',
+                          cursor: 'pointer', background: 'rgba(138, 43, 226, 0.03)', transition: 'all 0.3s'
+                        }}
+                        onMouseOver={e => e.currentTarget.style.background = 'rgba(138, 43, 226, 0.08)'}
+                        onMouseOut={e => e.currentTarget.style.background = 'rgba(138, 43, 226, 0.03)'}
+                        >
+                          <UploadCloud size={32} color="#a78bfa" style={{ marginBottom: '0.5rem' }} />
+                          <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#e2e8f0' }}>{isUploading ? 'Scanning Document...' : 'Drag & drop PDF or Image'}</span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>or click to browse file</span>
+                          <input type="file" accept="application/pdf, image/*" style={{ display: 'none' }} onChange={handlePdfUpload} disabled={isUploading} />
+                        </label>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', background: 'rgba(16,185,129,0.1)', padding: '1.5rem', borderRadius: '16px', border: '1px solid rgba(16,185,129,0.3)', alignItems: 'center' }}>
+                          <span style={{ color: '#10b981', fontWeight: 600 }}>Document Scanned Successfully!</span>
+                          <button className="btn" onClick={handleExtractAndFill} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', background: '#10b981' }}>
+                            <FileText size={18} /> Extract & Fill Data
+                          </button>
+                          <button onClick={() => setUploadedPdfText(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <div className="form-group"><label>Full Address</label><textarea className="input" rows={6} value={invoiceData.customerAddress} onChange={e => handleField('customerAddress', e.target.value)} /></div>
