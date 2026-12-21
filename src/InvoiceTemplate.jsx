@@ -71,6 +71,12 @@ const InvoiceTemplate = React.forwardRef(({ data }, ref) => {
                   <td><strong>GSTN No.</strong></td>
                   <td>{data.customerGstn}</td>
                 </tr>
+                <tr className="brand-complaint-row">
+                  <td colSpan="2">
+                    <strong>Brand complaint number</strong>
+                    {data.brandComplaintNo && <div className="brand-complaint-value">{data.brandComplaintNo}</div>}
+                  </td>
+                </tr>
                 <tr>
                   <td><strong>Email :</strong></td>
                   <td>{data.customerEmail}</td>

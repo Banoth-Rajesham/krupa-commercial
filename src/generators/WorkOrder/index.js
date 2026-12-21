@@ -55,23 +55,6 @@ export async function generateWorkOrder(data) {
     doc.line(x, y1, x, y2);
   };
 
-  const loadImage = (url) => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "Anonymous";
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => resolve(null);
-      img.src = url;
-    });
-  };
-
   const outerX = marginX;
   let curY = marginY;
   const outerW = contentW;
@@ -111,8 +94,6 @@ export async function generateWorkOrder(data) {
   const detailsStartY = curY;
   const splitX = outerX + 97; // Aligned with woCols.qty.x
   const rightColX = splitX;
-  const rightColW = outerW - (splitX - outerX);
-
   setFont("normal", 11);
   doc.text("To,", outerX + 3, curY + 5);
   setFont("bold", 11.5);

@@ -100,11 +100,21 @@ export async function generateGSTInvoice(data) {
     ["Mobile No :", data.mobileNo],
     ["Date:", data.date],
     ["GSTN No.", data.customerGstn],
+    ["Brand complaint number", data.brandComplaintNo],
     ["Email :", data.customerEmail],
   ];
 
   let rightY = gridStartY;
   details.forEach((row, idx) => {
+    if (row[0] === "Brand complaint number") {
+      setFont("bold", 10);
+      doc.text(row[0], outerX + 98, rightY + 5);
+      setFont("normal", 10);
+      doc.text(String(row[1] || ""), outerX + 98, rightY + 10);
+      hLine(outerX + 95, outerX + 190, rightY + 13, GRID_LINE, 0.2);
+      rightY += 13;
+      return;
+    }
     setFont("bold", 10);
     const valLines = doc.splitTextToSize(String(row[1] || ""), colW - 35);
     const rowH = Math.max(7, valLines.length * 5 + 2); // Dynamic height

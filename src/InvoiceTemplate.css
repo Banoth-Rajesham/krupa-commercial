@@ -85,7 +85,19 @@
 }
 .details-table td:first-child {
   border-right: 1px solid black;
-  width: 35%;
+  width: 45%;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.brand-complaint-row td {
+  height: 30px;
+  border-right: none;
+  width: 100%;
+  line-height: 1.25;
+}
+.brand-complaint-value {
+  margin-top: 3px;
+  padding-left: 2px;
 }
 .align-top {
   vertical-align: top !important;

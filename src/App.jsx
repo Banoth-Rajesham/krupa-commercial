@@ -5,6 +5,7 @@ import {
   ChevronRight, Calendar as CalendarIcon, Save, Menu, Eye, ShoppingBag, Printer, UploadCloud
 } from 'lucide-react';
 import './index.css';
+import { apiRequest, jsonRequest } from './api';
 
 import * as pdfjsLib from 'pdfjs-dist';
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -14,24 +15,30 @@ import Tesseract from 'tesseract.js';
 import { generateGSTInvoice } from './generators/GSTInvoice';
 import { generateWorkOrder } from './generators/WorkOrder';
 
+const removeCustomerAddressGstin = address =>
+  String(address || '').replace(/(?:^|\n)\s*GSTI?N\s*(?:No\.?)?\s*:.*$/i, '').trim();
+
 // Typewriter animation component
 const TypewriterText = ({ text, style, speed = 55 }) => {
   const [displayed, setDisplayed] = useState('');
   const [showCursor, setShowCursor] = useState(true);
 
   useEffect(() => {
-    setDisplayed('');
     let i = 0;
+    let cursorTimeout;
     const interval = setInterval(() => {
       if (i < text.length) {
         setDisplayed(text.slice(0, i + 1));
         i++;
       } else {
         clearInterval(interval);
-        setTimeout(() => setShowCursor(false), 800);
+        cursorTimeout = setTimeout(() => setShowCursor(false), 800);
       }
     }, speed);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(cursorTimeout);
+    };
   }, [text, speed]);
 
   return (
@@ -42,7 +49,7 @@ const TypewriterText = ({ text, style, speed = 55 }) => {
   );
 };
 
-const CAFilingView = ({ bills, setBills, onPreview }) => {
+const CAFilingView = ({ bills, setBills, onPreview, onApiError, onApiSuccess }) => {
   const [activeSubTab, setActiveSubTab] = useState('Sales');
   const [newBill, setNewBill] = useState({
     month: 'Apr-26',
@@ -55,7 +62,7 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
     taxableValue: ''
   });
 
-  const addBill = () => {
+  const addBill = async () => {
     if (!newBill.name || !newBill.taxableValue) return;
     const taxable = parseFloat(newBill.taxableValue) || 0;
     const rate = parseFloat(newBill.rate) / 100;
@@ -72,22 +79,27 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
       totalValue: total
     };
 
-    setBills([...bills, billEntry]);
-    fetch('http://localhost:5000/api/cabills', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(billEntry)
-    }).catch(console.error);
-
-    setNewBill({ ...newBill, gstin: '', name: '', invoiceNo: '', taxableValue: '' });
+    try {
+      const savedBill = await apiRequest('cabills', jsonRequest('POST', billEntry));
+      setBills(currentBills => currentBills.some(bill => bill.id === savedBill.id)
+        ? currentBills
+        : [...currentBills, savedBill]);
+      setNewBill(current => ({ ...current, gstin: '', name: '', invoiceNo: '', taxableValue: '' }));
+      onApiSuccess();
+    } catch (error) {
+      onApiError(error);
+    }
   };
 
-  const deleteBill = (id) => {
+  const deleteBill = async (id) => {
     if (window.confirm("Are you sure you want to completely delete this entry from the Database and CA Filing?")) {
-      setBills(bills.filter(b => b.id !== id));
-      fetch(`http://localhost:5000/api/cabills/${id}`, { method: 'DELETE' })
-        .then(() => alert("Deleted successfully from DB!"))
-        .catch(console.error);
+      try {
+        await apiRequest(`cabills/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        setBills(currentBills => currentBills.filter(bill => bill.id !== id));
+        onApiSuccess();
+      } catch (error) {
+        onApiError(error);
+      }
     }
   };
 
@@ -250,7 +262,7 @@ const CAFilingView = ({ bills, setBills, onPreview }) => {
   );
 };
 
-const EComFilingView = ({ bills, setBills, onPreview }) => {
+const EComFilingView = ({ bills, setBills, onPreview, onApiError, onApiSuccess }) => {
   const [platform, setPlatform] = useState('Flipkart');
   const [newBill, setNewBill] = useState({
     beneficiaryName: '',
@@ -264,29 +276,41 @@ const EComFilingView = ({ bills, setBills, onPreview }) => {
     state: ''
   });
 
-  useEffect(() => {
-    localStorage.setItem('ecom_bills', JSON.stringify(bills));
-  }, [bills]);
-
-  const addBill = () => {
+  const addBill = async () => {
     if (!newBill.beneficiaryName || !newBill.usualPrice) return;
     const price = parseFloat(newBill.usualPrice) || 0;
     const rate = parseFloat(newBill.rate) / 100;
     const gst = price * rate;
     const entry = {
       ...newBill,
-      id: Date.now(),
+      id: Date.now().toString(),
       platform,
       cgst: gst / 2,
       sgst: gst / 2,
       igst: gst,
       total: price + gst
     };
-    setBills([...bills, entry]);
-    setNewBill({ ...newBill, beneficiaryName: '', buyerInvoiceId: '', orderId: '', usualPrice: '', state: '' });
+    try {
+      const savedBill = await apiRequest('ecombills', jsonRequest('POST', entry));
+      setBills(currentBills => currentBills.some(bill => bill.id === savedBill.id)
+        ? currentBills
+        : [...currentBills, savedBill]);
+      setNewBill(current => ({ ...current, beneficiaryName: '', buyerInvoiceId: '', orderId: '', usualPrice: '', state: '' }));
+      onApiSuccess();
+    } catch (error) {
+      onApiError(error);
+    }
   };
 
-  const deleteBill = (id) => setBills(bills.filter(b => b.id !== id));
+  const deleteBill = async (id) => {
+    try {
+      await apiRequest(`ecombills/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setBills(currentBills => currentBills.filter(bill => bill.id !== id));
+      onApiSuccess();
+    } catch (error) {
+      onApiError(error);
+    }
+  };
 
   const exportFlipkart = () => {
     const flipkartBills = bills.filter(b => b.platform === 'Flipkart');
@@ -413,20 +437,25 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [history, setHistory] = useState([]);
+  const [apiStatus, setApiStatus] = useState('checking');
+  const [apiError, setApiError] = useState('');
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isEcomPreviewOpen, setIsEcomPreviewOpen] = useState(false);
   const [caBills, setCaBills] = useState([]);
-  const [ecomBills, setEcomBills] = useState([]);
+  const [ecomBills, setEcomBills] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ecom_bills') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch (error) {
+      console.error('Unable to load saved e-commerce bills:', error);
+      return [];
+    }
+  });
 
-  React.useEffect(() => {
-    fetch('http://localhost:5000/api/history').then(res => res.json()).then(data => {
-      if(Array.isArray(data)) setHistory(data);
-    }).catch(console.error);
-
-    fetch('http://localhost:5000/api/cabills').then(res => res.json()).then(data => {
-      if(Array.isArray(data)) setCaBills(data);
-    }).catch(console.error);
-  }, []);
+  useEffect(() => {
+    localStorage.setItem('ecom_bills', JSON.stringify(ecomBills));
+  }, [ecomBills]);
 
   React.useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -449,14 +478,27 @@ function App() {
 
   const [invoiceData, setInvoiceData] = useState(() => {
     const saved = localStorage.getItem('invoice_draft');
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.items)) {
+          return {
+            ...parsed,
+            customerAddress: removeCustomerAddressGstin(parsed.customerAddress),
+          };
+        }
+      } catch (error) {
+        console.error('Unable to load saved invoice draft:', error);
+      }
+    }
     return {
       invoiceNo: 'KE0034',
       customerName: 'BLUE STAR LIMITED',
-      customerAddress: 'Ashoka Raghupati Chambers, No 1-10-60-64\n4th Floor, S P Road, Begumpet,\nHyderabad,, Telangana- 500016 India\nState: TELANGANA Code: 36\nGSTIN No: 36AAACB4487D1ZT',
+      customerAddress: 'Ashoka Raghupati Chambers, No 1-10-60-64\n4th Floor, S P Road, Begumpet,\nHyderabad,, Telangana- 500016 India\nState: TELANGANA Code: 36',
     mobileNo: '',
     date: dateStr,
     customerGstn: '36AAACB4487D1ZT',
+    brandComplaintNo: '',
     customerEmail: '',
     fromPhone: '7674902277, 9182874261',
     fromEmail: 'Krupaenterprisess777@gmail.com',
@@ -472,6 +514,49 @@ function App() {
     ]
     };
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBackendData = async () => {
+      try {
+        const health = await apiRequest('health');
+        if (health.database !== 'connected') {
+          throw new Error('The database is disconnected. Check the backend MongoDB configuration.');
+        }
+
+        const [historyData, caBillData, ecomBillData, draftData] = await Promise.all([
+          apiRequest('history'),
+          apiRequest('cabills'),
+          apiRequest('ecombills'),
+          apiRequest('draft'),
+        ]);
+        if (cancelled) return;
+
+        if (Array.isArray(historyData)) setHistory(historyData);
+        if (Array.isArray(caBillData)) setCaBills(caBillData);
+        if (Array.isArray(ecomBillData)) setEcomBills(ecomBillData);
+        if (draftData && typeof draftData === 'object' && Array.isArray(draftData.items)) {
+          setInvoiceData({
+            ...draftData,
+            customerAddress: removeCustomerAddressGstin(draftData.customerAddress),
+          });
+        }
+        setApiStatus('connected');
+        setApiError('');
+      } catch (error) {
+        if (cancelled) return;
+        setApiStatus('error');
+        setApiError(error.message);
+      } finally {
+        if (!cancelled) setDraftLoaded(true);
+      }
+    };
+
+    loadBackendData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedPdfText, setUploadedPdfText] = useState(null);
@@ -519,11 +604,11 @@ function App() {
     const invMatch = text.match(/Invoice\s*No\.?\s*([A-Z0-9-]+)/i);
     if (invMatch) updates.invoiceNo = invMatch[1].trim();
     
-    const customerMatch = text.match(/To\.?Customer\s*:\s*(.*?)(?=Address:|Mobile\s*No|Date:|GSTN|Email)/i);
+    const customerMatch = text.match(/To\.?Customer\s*:\s*(.*?)(?=Address:|Mobile\s*No|Date:|GSTI?N|Email)/i);
     if (customerMatch) updates.customerName = customerMatch[1].trim();
     
-    const addressMatch = text.match(/Address:\s*(.*?)(?=Mobile\s*No|Date:|GSTN|Email)/i);
-    if (addressMatch) updates.customerAddress = addressMatch[1].trim();
+    const addressMatch = text.match(/Address:\s*(.*?)(?=Mobile\s*No|Date:|GSTI?N|Email)/i);
+    if (addressMatch) updates.customerAddress = removeCustomerAddressGstin(addressMatch[1]);
     
     const mobileMatch = text.match(/Mobile\s*No\s*:\s*(\d+)/i);
     if (mobileMatch) updates.mobileNo = mobileMatch[1].trim();
@@ -531,8 +616,11 @@ function App() {
     const dateMatch = text.match(/Date:\s*([\d-]+)/i);
     if (dateMatch) updates.date = dateMatch[1].trim();
     
-    const gstinMatch = text.match(/GSTN\s*No\.?\s*([A-Z0-9]{15})/i);
+    const gstinMatch = text.match(/GSTI?N\s*No\.?\s*([A-Z0-9]{15})/i);
     if (gstinMatch) updates.customerGstn = gstinMatch[1].trim();
+
+    const brandComplaintMatch = text.match(/Brand\s*complaint\s*number\s*:?\s*([A-Z0-9-]+)/i);
+    if (brandComplaintMatch) updates.brandComplaintNo = brandComplaintMatch[1].trim();
     
     const emailMatch = text.match(/Email\s*:\s*([^\s]+@[^\s]+)/i);
     if (emailMatch) updates.customerEmail = emailMatch[1].trim();
@@ -569,15 +657,27 @@ function App() {
     setUploadedPdfText(null); 
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     localStorage.setItem('invoice_draft', JSON.stringify(invoiceData));
-    
-    fetch('http://localhost:5000/api/draft', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(invoiceData)
-    }).catch(() => {});
   }, [invoiceData]);
+
+  useEffect(() => {
+    if (!draftLoaded || apiStatus !== 'connected') return;
+
+    const timeout = setTimeout(() => {
+      apiRequest('draft', jsonRequest('POST', invoiceData))
+        .then(() => {
+          setApiStatus('connected');
+          setApiError('');
+        })
+        .catch(error => {
+          setApiStatus('error');
+          setApiError(error.message);
+        });
+    }, 500);
+
+    return () => clearTimeout(timeout);
+  }, [invoiceData, draftLoaded, apiStatus]);
 
   React.useEffect(() => {
     localStorage.setItem('activeTab', activeTab);
@@ -610,25 +710,36 @@ function App() {
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
+  const reportApiError = (error) => {
+    setApiStatus('error');
+    setApiError(error.message);
+  };
+
+  const reportApiSuccess = () => {
+    setApiStatus('connected');
+    setApiError('');
+  };
+
   const handlePreview = () => {
     const data = { ...invoiceData, isPreview: true };
     if (generatorType === 'GST') generateGSTInvoice(data);
     else generateWorkOrder(data);
-    recordHistory();
+    void recordHistory();
   };
 
   const handleDownload = () => {
     if (generatorType === 'GST') generateGSTInvoice(invoiceData);
     else generateWorkOrder(invoiceData);
-    recordHistory();
+    void recordHistory();
   };
 
-  const handleSaveToDB = () => {
-    recordHistory();
-    alert("Saved to Database and CA Filing successfully!");
+  const handleSaveToDB = async () => {
+    if (await recordHistory()) {
+      alert("Saved to Database and CA Filing successfully!");
+    }
   };
 
-  const recordHistory = () => {
+  const recordHistory = async () => {
     const entry = { 
       date: invoiceData.date, 
       id: invoiceData.invoiceNo, 
@@ -637,58 +748,53 @@ function App() {
       customerName: invoiceData.customerName
     };
 
-    fetch('http://localhost:5000/api/history', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(entry)
-    }).catch(console.error);
-
-    setHistory(prev => {
-      if (prev.find(h => h.id === invoiceData.invoiceNo)) return prev;
-      return [entry, ...prev];
-    });
-
-    setCaBills(prevBills => {
-      if (prevBills.find(b => b.invoiceNo === invoiceData.invoiceNo)) return prevBills;
-      
-      const taxableValue = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost)), 0);
-      const cgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
-      const sgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
-
-      const monthParts = invoiceData.date.split('-');
-      let monthStr = 'Apr-26';
-      if (monthParts.length === 3) {
-         const d = new Date(monthParts[2], parseInt(monthParts[1])-1, monthParts[0]);
-         if (!isNaN(d)) {
-           monthStr = d.toLocaleString('en-US', { month: 'short' }) + '-' + d.getFullYear().toString().slice(-2);
-         }
+    const taxableValue = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost)), 0);
+    const cgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
+    const sgst = invoiceData.items.reduce((acc, item) => acc + (Number(item.qty) * Number(item.unitCost) * Number(item.gstRate) / 200), 0);
+    const monthParts = invoiceData.date.split('-');
+    let monthStr = 'Apr-26';
+    if (monthParts.length === 3) {
+      const d = new Date(monthParts[2], parseInt(monthParts[1], 10) - 1, monthParts[0]);
+      if (!isNaN(d)) {
+        monthStr = d.toLocaleString('en-US', { month: 'short' }) + '-' + d.getFullYear().toString().slice(-2);
       }
+    }
 
-      const newBill = {
-        id: Date.now().toString() + Math.random().toString(),
-        type: 'Sales',
-        month: monthStr,
-        gstin: invoiceData.customerGstn,
-        name: invoiceData.customerName,
-        invoiceNo: invoiceData.invoiceNo,
-        date: invoiceData.date,
-        hsn: invoiceData.items[0]?.hsn || '',
-        rate: invoiceData.items[0]?.gstRate || 18,
-        taxableValue: taxableValue.toFixed(2),
-        cgst: cgst,
-        sgst: sgst,
-        igst: 0,
-        totalValue: Number(grandTotal)
-      };
+    const bill = {
+      id: Date.now().toString() + Math.random().toString(),
+      type: 'Sales',
+      month: monthStr,
+      gstin: invoiceData.customerGstn,
+      name: invoiceData.customerName,
+      invoiceNo: invoiceData.invoiceNo,
+      date: invoiceData.date,
+      hsn: invoiceData.items[0]?.hsn || '',
+      rate: invoiceData.items[0]?.gstRate || 18,
+      taxableValue: taxableValue.toFixed(2),
+      cgst,
+      sgst,
+      igst: 0,
+      totalValue: Number(grandTotal)
+    };
 
-      fetch('http://localhost:5000/api/cabills', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newBill)
-      }).catch(console.error);
-
-      return [...prevBills, newBill];
-    });
+    try {
+      await apiRequest('history', jsonRequest('POST', entry));
+      if (!caBills.some(existingBill => existingBill.invoiceNo === invoiceData.invoiceNo)) {
+        await apiRequest('cabills', jsonRequest('POST', bill));
+        setCaBills(currentBills => currentBills.some(existingBill => existingBill.invoiceNo === bill.invoiceNo)
+          ? currentBills
+          : [...currentBills, bill]);
+      }
+      setHistory(currentHistory => currentHistory.some(item => item.id === entry.id)
+        ? currentHistory
+        : [entry, ...currentHistory]);
+      setApiStatus('connected');
+      setApiError('');
+      return true;
+    } catch (error) {
+      reportApiError(error);
+      return false;
+    }
   };
 
   const sendWhatsApp = () => {
@@ -765,6 +871,11 @@ function App() {
       </aside>
 
       <main className="custom-scroll">
+        {apiStatus === 'error' && (
+          <div role="alert" style={{ position: 'relative', zIndex: 2, margin: '1rem auto', maxWidth: '1200px', padding: '1rem', borderRadius: '12px', border: '1px solid rgba(248,113,113,0.5)', background: 'rgba(127,29,29,0.35)', color: '#fecaca' }}>
+            <strong>Backend unavailable:</strong> {apiError}
+          </div>
+        )}
         {/* ANIMATED MESH GRADIENT BACKGROUND */}
         <div className="mesh-gradient-container">
           <div className="mesh-blob blob-1"></div>
@@ -801,8 +912,8 @@ function App() {
                 <p style={{ color: 'var(--text-muted)' }}>Welcome back, Krupa Enterprises Control Center.</p>
               </div>
               <div className="glass-panel" style={{ padding: '0.75rem 1.5rem', borderRadius: '50px', border: '1px solid rgba(138,43,226,0.3)', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 10px #10b981' }}></div>
-                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>System Online</span>
+                <div style={{ width: 10, height: 10, borderRadius: '50%', background: apiStatus === 'connected' ? '#10b981' : '#f59e0b', boxShadow: `0 0 10px ${apiStatus === 'connected' ? '#10b981' : '#f59e0b'}` }}></div>
+                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{apiStatus === 'connected' ? 'System Online' : apiStatus === 'checking' ? 'Connecting...' : 'Backend Offline'}</span>
               </div>
             </div>
             
@@ -976,7 +1087,8 @@ function App() {
                     [
                       ['Invoice No.', 'invoiceNo'], ['Date', 'date'],
                       ['Customer Name', 'customerName'], ['Customer GSTN', 'customerGstn'],
-                      ['Mobile No.', 'mobileNo'], ['Email', 'customerEmail'],
+                      ['Mobile No.', 'mobileNo'], ['Brand Complaint Number', 'brandComplaintNo'],
+                      ['Email', 'customerEmail'],
                     ].map(([label, field]) => (
                       <div className="form-group" key={field}>
                         <label>{label}</label>
@@ -1097,6 +1209,8 @@ function App() {
             bills={caBills} 
             setBills={setCaBills} 
             onPreview={() => setIsPreviewOpen(true)} 
+            onApiError={reportApiError}
+            onApiSuccess={reportApiSuccess}
           />
         )}
         {activeTab === 'EComFiling' && (
@@ -1104,6 +1218,8 @@ function App() {
             bills={ecomBills} 
             setBills={setEcomBills}
             onPreview={() => setIsEcomPreviewOpen(true)}
+            onApiError={reportApiError}
+            onApiSuccess={reportApiSuccess}
           />
         )}
       </main>
@@ -1138,7 +1254,7 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ecomBills.filter(b => b.platform === 'Flipkart').map((b, i) => (
+                  {ecomBills.filter(b => b.platform === 'Flipkart').map(b => (
                     <tr key={b.id} style={{ textAlign: 'center' }}>
                       <td style={{ border: '1px solid #ccc' }}>{b.beneficiaryName}</td>
                       <td style={{ border: '1px solid #ccc' }}>{b.monthOfSupply}</td>

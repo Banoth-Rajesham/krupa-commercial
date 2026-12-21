@@ -100,18 +100,20 @@ export async function generateGSTInvoice(data) {
     ["Mobile No :", data.mobileNo],
     ["Date:", data.date],
     ["GSTN No.", data.customerGstn],
+    ["Brand complaint number", data.brandComplaintNo],
     ["Email :", data.customerEmail],
   ];
 
   let rightY = gridStartY;
   details.forEach((row, idx) => {
     setFont("bold", 10);
-    const valLines = doc.splitTextToSize(String(row[1] || ""), colW - 35);
-    const rowH = Math.max(7, valLines.length * 5 + 1); // Dynamically adjust height
+    const labelLines = doc.splitTextToSize(String(row[0] || ""), 41);
+    const valLines = doc.splitTextToSize(String(row[1] || ""), colW - 49);
+    const rowH = Math.max(7, Math.max(labelLines.length, valLines.length) * 5 + 1);
     
-    doc.text(row[0], splitX + 2, rightY + 5);
+    doc.text(labelLines, splitX + 2, rightY + 5);
     setFont("normal", 10);
-    doc.text(valLines, splitX + 32, rightY + 5);
+    doc.text(valLines, splitX + 47, rightY + 5);
     
     if (idx < details.length - 1) hLine(splitX, splitX + colW, rightY + rowH, GRID_LINE, 0.2);
     rightY += rowH;
@@ -119,7 +121,7 @@ export async function generateGSTInvoice(data) {
 
   vLine(outerX, gridStartY, rightY, GRID_BORDER, 0.4);
   vLine(splitX, gridStartY, rightY, GRID_BORDER, 0.3); // Darker divider
-  vLine(splitX + 30, gridStartY, rightY, GRID_BORDER, 0.3); // Darker divider
+  vLine(splitX + 45, gridStartY, rightY, GRID_BORDER, 0.3);
   vLine(outerX + outerW, gridStartY, rightY, GRID_BORDER, 0.4);
   hLine(outerX, outerX + outerW, rightY, GRID_BORDER, 0.4);
   curY = rightY;

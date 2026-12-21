@@ -71,38 +71,6 @@ export async function generateInvoicePDF(data, type = 'GST') {
     doc.text(String(str ?? ""), x, y, opts);
   };
 
-  const loadImage = (url) => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "Anonymous";
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const size = Math.max(img.width, img.height);
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        ctx.beginPath();
-        ctx.arc(size/2, size/2, size/2, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(img, 0, 0, size, size);
-        const imageData = ctx.getImageData(0, 0, size, size);
-        const pdata = imageData.data;
-        for (let i = 0; i < pdata.length; i += 4) {
-          const r = pdata[i], g = pdata[i+1], b = pdata[i+2];
-          if ((r > 180 && g > 180 && b > 180) || (Math.abs(r-g) < 20 && Math.abs(g-b) < 20 && r > 160)) {
-            pdata[i+3] = 0; 
-          }
-        }
-        ctx.putImageData(imageData, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => resolve(null);
-      img.src = url;
-    });
-  };
-
-  const stampDataUrl = (type === 'GST' && !data.noStamp) ? await loadImage('/stamp.png') : null;
-
   const outerX = marginX;
   let curY = marginY;
   const outerW = contentW;
@@ -167,6 +135,7 @@ export async function generateInvoicePDF(data, type = 'GST') {
       ["Mobile No :", data.mobileNo],
       ["Date:", data.date],
       ["GSTN No.", data.customerGstn],
+      ["Brand complaint number", data.brandComplaintNo],
       ["Email :", data.customerEmail],
     ], rightColX, rightColW, detailsStartY, 0.45);
   } else {
@@ -198,11 +167,24 @@ export async function generateInvoicePDF(data, type = 'GST') {
     const divX = x + w * valRatio;
     let tempY = startY;
     rows.forEach((row, i) => {
-      const h = 7.5;
+      if (row[0] === "Brand complaint number") {
+        setFont("bold", 10);
+        text(row[0], x + 2, tempY + 5.5);
+        setFont("normal", 10.1);
+        text(String(row[1] ?? ""), divX + 2, tempY + 10.5);
+        const h = 14;
+        if (i < rows.length - 1) hLine(x, x + w, tempY + h, GRID_LINE, 0.2);
+        tempY += h;
+        return;
+      }
       setFont("bold", 10);
-      text(row[0], x + 2, tempY + 5.5);
+      const labelLines = doc.splitTextToSize(String(row[0] ?? ""), divX - x - 4);
       setFont("normal", 10.1);
       const valLines = doc.splitTextToSize(String(row[1] ?? ""), w * (1 - valRatio) - 4);
+      const h = Math.max(7.5, Math.max(labelLines.length, valLines.length) * 4.5 + 3);
+      setFont("bold", 10);
+      labelLines.forEach((l, li) => text(l, x + 2, tempY + 5.5 + li * 4.5));
+      setFont("normal", 10.1);
       valLines.forEach((l, li) => text(l, divX + 2, tempY + 5.5 + li * 4.5));
       if (i < rows.length - 1) hLine(x, x + w, tempY + h, GRID_LINE, 0.2);
       tempY += h;
