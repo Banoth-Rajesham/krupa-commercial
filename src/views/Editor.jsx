@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, FilePlus2, Plus, Save, Trash2 } from 'lucide-react';
+import { Download, Eye, FileCheck, FilePlus2, Plus, Save, Trash2 } from 'lucide-react';
 import { Button, Field, PageHeader } from '../components/ui';
+import { DOC_TYPES } from '../lib/docTypes';
 import FileDrop from '../components/FileDrop';
 import LivePreview from '../components/LivePreview';
 import { blankItem, documentProblems, documentTotals, fromIso, gstinProblem, money, splitTax, toIso } from '../lib/gst';
@@ -22,7 +23,7 @@ const readPreviewChoice = () => {
   try { return localStorage.getItem('show_preview') !== 'no'; } catch { return true; }
 };
 
-export default function Editor({ type, doc, totals, status, saving, customers, ledgerEntry, onChange, onNew, onSave, onPreview, onDownload }) {
+export default function Editor({ type, doc, totals, status, saving, customers, ledgerEntry, onChange, onNew, onSave, onPreview, onDownload, onMakeInvoice }) {
   const [problems, setProblems] = useState({});
   const [upload, setUpload] = useState({ busy: false, message: '', failed: false });
   const [downloading, setDownloading] = useState(false);
@@ -30,7 +31,9 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
   const [showPreview, setShowPreview] = useState(readPreviewChoice);
   const live = wide && showPreview;
   const isInvoice = type === 'GST';
-  const word = isInvoice ? 'invoice' : 'work order';
+  const isOrder = type === 'WorkOrder';
+  const isQuote = type === 'Quotation';
+  const { word, title } = DOC_TYPES[type];
 
   const set = (field, value) => {
     onChange({ [field]: value });
@@ -65,6 +68,8 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
     setUpload({ busy: true, message: `Reading ${file.name}…`, failed: false });
     try {
       const { order, updates } = readDocument(await readFile(file), doc, customers);
+      // A quotation keeps its own number and date.
+      if (isQuote) { delete updates.invoiceNo; delete updates.date; }
       const found = Object.keys(updates).length;
       if (found) onChange(updates);
       if (order?.received) {
@@ -97,17 +102,18 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
   return (
     <div className="editor">
       <PageHeader
-        title={<>{isInvoice ? 'Invoice' : 'Work order'} {doc.invoiceNo} <span className={`tag tag-${status.tone}`}>{status.text}</span></>}
-        description="Add the customer and items. GST is calculated for you."
+        title={<>{title} {doc.invoiceNo} <span className={`tag tag-${status.tone}`}>{status.text}</span></>}
+        description={isQuote ? 'Give the customer your price before the work. It does not count as a sale.' : 'Add the customer and items. GST is calculated for you.'}
       >
         {wide && <label className="switch btn btn-secondary"><input type="checkbox" role="switch" checked={showPreview} onChange={togglePreview} /> Live preview</label>}
+        {isQuote && <Button icon={FileCheck} onClick={onMakeInvoice}>Make invoice</Button>}
         <Button icon={FilePlus2} onClick={onNew}>{`New ${word}`}</Button>
       </PageHeader>
 
       <div className={`editor-grid ${live ? 'with-preview' : ''}`}>
         <div className="editor-form">
           <FileDrop title="Fill from a PDF or photo" status={upload} onFile={handleFile}
-            hint={isInvoice ? 'Drag a file here or choose one. It reads the customer, date and items into this invoice.' : 'Drag the work order you received here, or choose the file. It fills in the customer, order number, date and items.'} />
+            hint={!isOrder ? `Drag a file here or choose one. It reads the customer${isQuote ? '' : ', date'} and items into this ${word}.` : 'Drag the work order you received here, or choose the file. It fills in the customer, order number, date and items.'} />
 
           <section className="card">
             <h2>Customer</h2>
@@ -121,14 +127,15 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
           </section>
 
           <section className="card">
-            <h2>{isInvoice ? 'Invoice details' : 'Work order details'}</h2>
+            <h2>{title} details</h2>
             <div className="fields">
-              {!isInvoice && <>
+              {isOrder && <>
                 <Field label="Work order number" {...bind('workOrderNo')} />
                 <Field label="Work order date" type="date" {...bind('woDate')} value={toIso(doc.woDate)} onChange={e => set('woDate', fromIso(e.target.value))} />
               </>}
-              <Field label="Invoice number" {...bind('invoiceNo')} />
-              <Field label="Invoice date" type="date" {...bind('date')} value={toIso(doc.date)} onChange={e => set('date', fromIso(e.target.value))} />
+              <Field label={isQuote ? 'Quotation number' : 'Invoice number'} {...bind('invoiceNo')} />
+              <Field label={isQuote ? 'Quotation date' : 'Invoice date'} type="date" {...bind('date')} value={toIso(doc.date)} onChange={e => set('date', fromIso(e.target.value))} />
+              {isQuote && <Field label="Valid until" type="date" {...bind('validUntil')} value={toIso(doc.validUntil)} onChange={e => set('validUntil', fromIso(e.target.value))} />}
               {isInvoice && <Field label="Brand complaint number" {...bind('brandComplaintNo')} />}
               <Field label="Place of supply" as="select" {...bind('supply')} value={doc.supply || 'auto'} hint={totals.inter ? 'IGST applies' : 'CGST + SGST applies'}>
                 <option value="auto">Decide from GSTIN</option>
@@ -136,7 +143,8 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
                 <option value="inter">Another state</option>
               </Field>
             </div>
-            {!isInvoice && (
+            {isQuote && <div className="fields"><Field label="Notes for the customer" as="textarea" rows={3} className="wide notes" hint="Optional. Up to 12 lines, printed at the bottom. For example advance or warranty terms." {...bind('terms')} /></div>}
+            {isOrder && (
               <label className="check">
                 <input type="checkbox" checked={doc.addToLedger !== false} onChange={e => set('addToLedger', e.target.checked)} />
                 <span>Add to the CA sales ledger<small>{doc.addToLedger === false && ledgerEntry
@@ -161,12 +169,12 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
                     </div>
                     <Field label="Description" as="textarea" rows={2} className="item-desc" {...bindItem('description')} />
                     <Field label="Quantity" type="number" min="0" step="any" inputMode="decimal" {...bindItem('qty')} />
-                    {!isInvoice && <Field label="Line no." inputMode="numeric" placeholder={String(i + 1)} {...bindItem('lineNo')} />}
-                    {!isInvoice && <Field label="Unit" {...bindItem('uom')} />}
+                    {isOrder && <Field label="Line no." inputMode="numeric" placeholder={String(i + 1)} {...bindItem('lineNo')} />}
+                    {isOrder && <Field label="Unit" {...bindItem('uom')} />}
                     <Field label="Rate (₹)" type="number" min="0" step="any" inputMode="decimal" {...bindItem('unitCost')} />
                     <Field label="GST %" type="number" min="0" step="any" inputMode="decimal" {...bindItem('gstRate')} />
                     <Field label="HSN/SAC" {...bindItem('hsn')} />
-                    {!isInvoice && <Field label="Tax code" {...bindItem('taxCode')} />}
+                    {isOrder && <Field label="Tax code" {...bindItem('taxCode')} />}
                     <div className="item-total">
                       <span className="muted small">Total with GST</span>
                       <strong>{money(line.total)}</strong>

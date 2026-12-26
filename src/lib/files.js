@@ -1,3 +1,5 @@
+import { DOC_TYPES } from './docTypes';
+
 export async function saveFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -24,12 +26,12 @@ function withoutOpenAction(buffer) {
 export async function buildPdf(type, doc) {
   const { generateGSTInvoice } = await import('../generators/GSTInvoice');
   const { generateWorkOrder } = await import('../generators/WorkOrder');
-  const pdf = await (type === 'GST' ? generateGSTInvoice(doc) : generateWorkOrder(doc));
+  const pdf = await (type === 'WorkOrder' ? generateWorkOrder(doc) : generateGSTInvoice(doc, type === 'Quotation'));
   return new Blob([withoutOpenAction(pdf.output('arraybuffer'))], { type: 'application/pdf' });
 }
 
 export const pdfName = (type, doc) =>
-  `${type === 'GST' ? 'Invoice' : 'Work-order'}-${doc.invoiceNo || 'draft'}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
+  `${DOC_TYPES[type].file}-${doc.invoiceNo || 'draft'}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
 
 const escapeHtml = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const row = (cells, cls = '') => `<tr class="${cls}">${cells.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`;

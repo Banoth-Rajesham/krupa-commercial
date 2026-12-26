@@ -1,9 +1,9 @@
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { Button, Empty, PageHeader, Stats } from '../components/ui';
 import DocumentTable from '../components/DocumentTable';
 import { billGst, money, monthOf, todayStr } from '../lib/gst';
 
-export default function Home({ history, caBills, onlineSales, draftOpen, invoiceNo, onNew, onOpen, onDownload, loading }) {
+export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, onOpen, onDownload, loading }) {
   const month = monthOf(todayStr());
   const inMonth = caBills.filter(b => b.month === month);
   const sales = inMonth.filter(b => b.type === 'Sales');
@@ -14,7 +14,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, invoice
   const missingState = onlineSales.filter(b => b.needsState).length;
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const attention = [
-    draftOpen && ['#invoice', `${invoiceNo || 'Your draft'} has not been saved`, 'Finish it to add it to your records.'],
+    draftOpen && [draftRoute, `${invoiceNo || 'Your draft'} has not been saved`, 'Finish it to add it to your records.'],
     missingGstin && ['#ledger', `${count(missingGstin, 'sale has', 'sales have')} no customer GSTIN this month`, 'Fine for unregistered customers. Business customers need it to claim credit.'],
     defaultDates && ['#ledger', `${count(defaultDates, 'ledger entry is', 'ledger entries are')} dated 22-04-2026`, 'The old form filled this date in for every manual entry. Check them.'],
     missingState && ['#online-sales', `${count(missingState, 'online sale has', 'online sales have')} no delivery state`, 'The state decides between CGST + SGST and IGST.'],
@@ -23,6 +23,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, invoice
   return (
     <>
       <PageHeader title="This month at a glance" description="Sales, GST and recent invoices">
+        <Button icon={Plus} onClick={onNewQuotation}>New quotation</Button>
         <Button variant="primary" icon={Plus} onClick={onNew}>New invoice</Button>
       </PageHeader>
 
@@ -46,8 +47,15 @@ export default function Home({ history, caBills, onlineSales, draftOpen, invoice
 
         <section className="card">
           <div className="card-head"><h2>Needs attention</h2></div>
-          {attention.length ? (
+          {attention.length || keptDrafts.length ? (
             <ul className="attention">
+              {keptDrafts.map(draft => (
+                <li key={`${draft.invoiceNo}-${draft.editedAt}`} className="kept">
+                  <div><strong>{draft.invoiceNo || 'Draft'} is not finished</strong><span>{draft.customerName || 'No customer name yet'}</span></div>
+                  <Button icon={FolderOpen} onClick={() => onOpenKept(draft)}>Open</Button>
+                  <button type="button" className="icon-btn danger" aria-label={`Delete draft ${draft.invoiceNo}`} onClick={() => onDeleteKept(draft)}><Trash2 size={18} /></button>
+                </li>
+              ))}
               {attention.map(([href, title, detail]) => (
                 <li key={title}><a href={href}><strong>{title}</strong><span>{detail}</span></a></li>
               ))}

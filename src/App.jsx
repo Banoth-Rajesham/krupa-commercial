@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, Settings as SettingsIcon, Share2, ShoppingBag, X } from 'lucide-react';
-import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, FIRST_WORK_ORDER_NO, KNOWN_CUSTOMERS } from './business';
+import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Settings as SettingsIcon, Share2, ShoppingBag, X } from 'lucide-react';
+import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
-import { blankDocument, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument } from './lib/gst';
+import { DOC_TYPES, countsAsSale } from './lib/docTypes';
+import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
 import { Button, Confirm, Modal } from './components/ui';
 import PdfPreview from './components/PdfPreview';
@@ -16,14 +17,14 @@ import Login from './views/Login';
 
 const NAV = [
   { key: 'home', label: 'Home', icon: House },
+  { key: 'quotations', label: 'Quotations', icon: ScrollText },
   { key: 'invoices', label: 'Invoices', icon: FileText },
   { key: 'work-orders', label: 'Work orders', icon: ClipboardList },
   { key: 'ledger', label: 'CA ledger', icon: BookOpenText },
   { key: 'online-sales', label: 'Online sales', icon: ShoppingBag },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
-const EDITORS = { invoice: 'GST', 'work-order': 'WorkOrder' };
-const PARENT = { invoice: 'invoices', 'work-order': 'work-orders' };
+const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
 const readRoute = () => {
   const name = window.location.hash.slice(1);
   return NAV.some(item => item.key === name) || EDITORS[name] ? name : 'home';
@@ -55,6 +56,7 @@ export default function App() {
   const [savedDialog, setSavedDialog] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [toast, setToast] = useState(null);
+  const [keptDrafts, setKeptDrafts] = useState(() => { const saved = readLocal('kept_drafts'); return Array.isArray(saved) ? saved.filter(d => Array.isArray(d?.items)) : []; });
   const docRef = useRef(doc);
   const menuButton = useRef(null);
 
@@ -96,6 +98,7 @@ export default function App() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the requests finish
   useEffect(() => { loadAll(); }, [loadAll]);
   useEffect(() => { writeLocal('ecom_bills', rawSales); }, [rawSales]);
+  useEffect(() => { writeLocal('kept_drafts', keptDrafts); }, [keptDrafts]);
 
   useEffect(() => {
     writeLocal('invoice_draft', doc);
@@ -110,30 +113,56 @@ export default function App() {
   const totals = useMemo(() => documentTotals(doc), [doc]);
   const onlineSales = useMemo(() => rawSales.map(b => normaliseOnlineSale(b, doc.fromGstn)), [rawSales, doc.fromGstn]);
 
-  const editorType = EDITORS[route];
-  const isSaved = type => sameDocument(history.find(h => h.type === type && h.id === doc.invoiceNo)?.data, doc);
+  // The browser's Back button can lead to another form's address. The draft keeps its own type, so a
+  // quotation can never be saved as an invoice by accident.
+  const editorType = EDITORS[route] && (doc.kind || EDITORS[route]);
+  // Compared after the same clean-up that opening a record does, so an opened record counts as saved.
+  const matches = record => Boolean(record?.data?.items) && sameDocument(cleanDraft(record.data), doc);
+  const isSaved = type => matches(history.find(h => h.type === type && h.id === doc.invoiceNo));
   const hasContent = Boolean(doc.customerName || doc.items.some(i => i.description || Number(i.unitCost)));
-  const unsaved = hasContent && !isSaved('GST') && !isSaved('WorkOrder');
+  const unsaved = hasContent && !Object.keys(DOC_TYPES).some(isSaved);
 
-  // Runs the action straight away, or asks first when it would throw away an unsaved draft.
-  const guardDraft = action => {
-    if (!unsaved) { action(); return; }
-    setConfirm({ title: 'Discard the unsaved draft?', message: `${doc.invoiceNo || 'The draft'} for ${doc.customerName || 'an unnamed customer'} has changes that are not saved.`, action: 'Discard draft', danger: true, onConfirm: action });
+  // All documents share one form, so the draft remembers which one it was started as.
+  const kindOf = draft => draft.kind || (draft.workOrderNo ? 'WorkOrder' : 'GST');
+  const sameDraft = (a, b) => a.invoiceNo === b.invoiceNo && kindOf(a) === kindOf(b);
+
+  // Runs the action straight away. An unfinished draft is kept on the Home page instead of being lost.
+  const keepDraft = action => {
+    if (unsaved) {
+      setKeptDrafts(list => [doc, ...list.filter(d => !sameDraft(d, doc))].slice(0, 10));
+      notify(`${doc.invoiceNo || 'Your draft'} was not saved. You can finish it from Home.`);
+    }
+    action();
+  };
+  const openKept = draft => {
+    keepDraft(() => { setDoc({ ...draft, editedAt: Date.now() }); go(DOC_TYPES[kindOf(draft)].route); });
+    setKeptDrafts(list => list.filter(d => d !== draft));
   };
 
-  const startNew = type => guardDraft(() => {
-    const details = Object.fromEntries(Object.keys(DEFAULT_DETAILS).map(k => [k, doc[k] ?? DEFAULT_DETAILS[k]]));
+  const numberFor = type => {
     const numbers = [...history.map(h => h.id), ...caBills.filter(b => b.type === 'Sales').map(b => b.invoiceNo)];
-    // Invoices and work orders can use different number series, so continue from the last one of the same kind.
-    const last = history.find(h => h.type === type)?.id || (type === 'GST' ? FIRST_INVOICE_NO : FIRST_WORK_ORDER_NO);
-    setDoc({ ...blankDocument(details, nextInvoiceNo(numbers, last)), editedAt: Date.now() });
-    go(type === 'GST' ? 'invoice' : 'work-order');
+    // Each kind of document has its own number series, so continue from the last one of the same kind.
+    return nextInvoiceNo(numbers, history.find(h => h.type === type)?.id || DOC_TYPES[type].first);
+  };
+
+  const startNew = type => keepDraft(() => {
+    const details = Object.fromEntries(Object.keys(DEFAULT_DETAILS).map(k => [k, doc[k] ?? DEFAULT_DETAILS[k]]));
+    const extra = type === 'Quotation' ? { validUntil: daysFromToday(QUOTATION_VALID_DAYS), terms: '' } : {};
+    setDoc({ ...blankDocument(details, numberFor(type)), ...extra, kind: type, editedAt: Date.now() });
+    go(DOC_TYPES[type].route);
+  });
+
+  // Copies an accepted quotation into a new invoice. The quotation itself stays as it is.
+  const makeInvoice = quotation => keepDraft(() => {
+    const { validUntil: _UNTIL, terms: _TERMS, ...rest } = cleanDraft(quotation);
+    setDoc({ ...rest, kind: 'GST', invoiceNo: numberFor('GST'), date: todayStr(), fromQuotation: quotation.invoiceNo, editedAt: Date.now() });
+    go('invoice');
   });
 
   const openRecord = record => {
-    const target = record.type === 'GST' ? 'invoice' : 'work-order';
-    if (sameDocument(record.data, doc)) { go(target); return; }
-    guardDraft(() => { setDoc({ ...cleanDraft(record.data), editedAt: Date.now() }); go(target); });
+    const target = DOC_TYPES[record.type].route;
+    if (matches(record)) { go(target); return; }
+    keepDraft(() => { setDoc({ ...cleanDraft(record.data), kind: record.type, editedAt: Date.now() }); go(target); });
   };
 
   const upsert = (setter, path) => async record => {
@@ -164,7 +193,7 @@ export default function App() {
     setSaving(true);
     const snapshot = doc;
     try {
-      if (type === 'GST' || snapshot.addToLedger !== false) {
+      if (countsAsSale(type, snapshot)) {
         const bill = await saveBill({
           id: ledgerEntry?.id || crypto.randomUUID(), type: 'Sales', month: monthOf(snapshot.date), gstin: snapshot.customerGstn,
           name: snapshot.customerName, invoiceNo: snapshot.invoiceNo, date: snapshot.date, hsn: snapshot.items[0]?.hsn || '',
@@ -176,6 +205,7 @@ export default function App() {
       const record = { id: snapshot.invoiceNo, type, date: snapshot.date, amount: totals.total, customerName: snapshot.customerName, data: snapshot };
       const saved = await apiRequest(`history/${encodeURIComponent(record.id)}`, jsonRequest('PUT', record));
       setHistory(list => [saved, ...list.filter(h => !(h.id === saved.id && h.type === saved.type))]);
+      setToast(null);
       setSavedDialog({ type, doc: snapshot, total: totals.total });
     } catch (error) {
       notify(`Not saved. ${error.message}`, 'error');
@@ -185,11 +215,12 @@ export default function App() {
   };
 
   const requestSave = type => {
-    const exists = history.some(h => h.type === type && h.id === doc.invoiceNo) || ledgerEntry;
+    const inLedger = type !== 'Quotation' && ledgerEntry;
+    const exists = history.some(h => h.type === type && h.id === doc.invoiceNo) || inLedger;
     if (exists && !isSaved(type)) {
       setConfirm({
         title: `Replace ${doc.invoiceNo}?`, action: 'Replace saved copy',
-        message: `${doc.invoiceNo} is already in your records${ledgerEntry ? ` for ${ledgerEntry.name}` : ''}. Saving updates the saved copy${type === 'GST' || doc.addToLedger !== false ? ' and its CA ledger entry' : ''}. For a different job, change the invoice number first.`,
+        message: `${doc.invoiceNo} is already in your records${inLedger ? ` for ${ledgerEntry.name}` : ''}. Saving updates the saved copy${countsAsSale(type, doc) ? ' and its CA ledger entry' : ''}. For a different job, change the number first.`,
         onConfirm: () => saveDocument(type),
       });
     } else saveDocument(type);
@@ -207,7 +238,7 @@ export default function App() {
   };
   const downloadDraft = async type => {
     const done = await download(type, doc);
-    if (done && !isSaved(type)) notify(`PDF downloaded. ${doc.invoiceNo} is not saved yet, so it is not in your records or the CA ledger.`);
+    if (done && !isSaved(type)) notify(`PDF downloaded. ${doc.invoiceNo} is not saved yet, so it is not in your records${countsAsSale(type, doc) ? ' or the CA ledger' : ''}.`);
   };
   const downloadRecord = record => download(record.type, record.data);
 
@@ -220,7 +251,7 @@ export default function App() {
     }
   };
 
-  const current = PARENT[route] || route;
+  const current = editorType ? DOC_TYPES[editorType].list : route;
   const drawerHidden = !menuOpen;
   const closeMenu = () => { setMenuOpen(false); menuButton.current?.focus(); };
   const status = editorType && isSaved(editorType) ? { text: 'Saved', tone: 'saved' } : { text: 'Not saved yet', tone: 'draft' };
@@ -278,10 +309,11 @@ export default function App() {
             </div>
           )}
 
-          {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} invoiceNo={doc.invoiceNo} loading={api.status === 'checking'} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onMakeInvoice={makeInvoice} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} />}
-          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} />}
+          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}
@@ -301,8 +333,8 @@ const canShareFiles = () => {
 };
 
 function SavedDialog({ type, doc, total, onDownload, onShare, onNew, onClose }) {
-  const word = type === 'GST' ? 'Invoice' : 'Work order';
-  const text = `Hello ${doc.customerName},\n\n${word} ${doc.invoiceNo} from ${BUSINESS.displayName}.\nTotal: ${money(total)}`;
+  const word = DOC_TYPES[type].title;
+  const text = `Hello ${doc.customerName},\n\n${word} ${doc.invoiceNo} from ${BUSINESS.displayName}.\nTotal: ${money(total)}${type === 'Quotation' && doc.validUntil ? `\nValid until: ${doc.validUntil}` : ''}`;
   const phone = String(doc.mobileNo || '').replace(/\D/g, '');
   const whatsapp = `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`;
   const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(doc.customerEmail || '')}&su=${encodeURIComponent(`${word} ${doc.invoiceNo}`)}&body=${encodeURIComponent(text)}`;

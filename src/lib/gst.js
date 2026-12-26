@@ -84,6 +84,8 @@ export function normaliseOnlineSale(bill, sellerGstin) {
 const pad = n => String(n).padStart(2, '0');
 export const todayStr = (d = new Date()) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
 
+export const daysFromToday = days => { const d = new Date(); d.setDate(d.getDate() + days); return todayStr(d); };
+
 function dateParts(value) {
   const text = String(value || '').trim();
   let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
@@ -136,9 +138,9 @@ export const removeCustomerAddressGstin = address =>
 
 export function documentProblems(doc) {
   const problems = {};
-  if (!doc.invoiceNo?.trim()) problems.invoiceNo = 'Enter an invoice number.';
+  if (!doc.invoiceNo?.trim()) problems.invoiceNo = 'Enter the number.';
   if (!doc.customerName?.trim()) problems.customerName = 'Enter the customer name.';
-  if (!toIso(doc.date)) problems.date = 'Choose the invoice date.';
+  if (!toIso(doc.date)) problems.date = 'Choose the date.';
   if (!doc.items.length) problems.items = 'Add at least one item.';
   else if (doc.items.some(i => !i.description?.trim() || num(i.qty) <= 0 || num(i.unitCost) <= 0)) {
     problems.items = 'Every item needs a description, a quantity and a rate.';
@@ -146,7 +148,7 @@ export function documentProblems(doc) {
   return problems;
 }
 
-const COMPARED = ['invoiceNo', 'date', 'workOrderNo', 'woDate', 'customerName', 'customerAddress', 'customerGstn', 'mobileNo',
+const COMPARED = ['invoiceNo', 'validUntil', 'terms', 'date', 'workOrderNo', 'woDate', 'customerName', 'customerAddress', 'customerGstn', 'mobileNo',
   'customerEmail', 'brandComplaintNo', 'supply', 'addToLedger', 'fromPhone', 'fromEmail', 'fromGstn', 'acNo', 'ifsc', 'bankHolder'];
 const ITEM_KEYS = ['siNo', 'lineNo', 'taxCode', 'description', 'hsn', 'qty', 'uom', 'unitCost', 'gstRate'];
 const fingerprint = doc => JSON.stringify([

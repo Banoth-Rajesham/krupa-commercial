@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, Empty, PageHeader } from '../components/ui';
 import DocumentTable from '../components/DocumentTable';
+import { DOC_TYPES } from '../lib/docTypes';
 
-export default function Documents({ type, history, onNew, onOpen, onDownload }) {
+export default function Documents({ type, history, onNew, onOpen, onDownload, onMakeInvoice }) {
   const [query, setQuery] = useState('');
-  const isInvoice = type === 'GST';
-  const word = isInvoice ? 'invoice' : 'work order';
+  const { word, plural } = DOC_TYPES[type];
+  const isQuote = type === 'Quotation';
+  const invoicedAs = quote => history.find(h => h.type === 'GST' && h.data?.fromQuotation === quote.id)?.id;
   const all = history.filter(r => r.type === type);
   const needle = query.trim().toLowerCase();
   const shown = all.filter(r => `${r.id} ${r.customerName} ${r.date}`.toLowerCase().includes(needle));
 
   return (
     <>
-      <PageHeader title={isInvoice ? 'Invoices' : 'Work orders'} description={`Open, correct or download any saved ${word}`}>
+      <PageHeader title={plural} description={isQuote ? 'Prices for the customer before the work starts' : `Open, correct or download any saved ${word}`}>
         <Button variant="primary" icon={Plus} onClick={onNew}>{`New ${word}`}</Button>
       </PageHeader>
       <section className="card">
@@ -21,7 +23,7 @@ export default function Documents({ type, history, onNew, onOpen, onDownload }) 
           <input type="search" aria-label={`Search ${word}s`} placeholder="Search by number, customer or date" value={query} onChange={e => setQuery(e.target.value)} />
         </div>
         {shown.length
-          ? <DocumentTable records={shown} onOpen={onOpen} onDownload={onDownload} />
+          ? <DocumentTable records={shown} onOpen={onOpen} onDownload={onDownload} {...(isQuote ? { onMakeInvoice, invoicedAs } : {})} />
           : <Empty title={all.length ? `No ${word}s match "${query}"` : `No ${word}s yet`}>
               {!all.length && <p>Create your first one and it will appear here.</p>}
             </Empty>}

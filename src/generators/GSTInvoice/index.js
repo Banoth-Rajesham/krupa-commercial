@@ -24,7 +24,8 @@ const loadStamp = (url) => {
   return stampImage;
 };
 
-export async function generateGSTInvoice(data) {
+// A quotation uses the same layout with its own title, number, validity date and notes.
+export async function generateGSTInvoice(data, quotation = false) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
 
   const marginX = 10;
@@ -92,7 +93,7 @@ export async function generateGSTInvoice(data) {
     hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
     hLine(outerX, outerX + outerW, curY + 8, GRID_BORDER, 0.4);
     setFont("bold", 12);
-    doc.text("TAX INVOICE", outerX + outerW/2, curY + 5.5, { align: "center" });
+    doc.text(quotation ? "QUOTATION" : "TAX INVOICE", outerX + outerW/2, curY + 5.5, { align: "center" });
     curY += 8;
 
     // Information Grid
@@ -116,13 +117,13 @@ export async function generateGSTInvoice(data) {
 
     // Right Side List
     const details = [
-      ["Invoice No.", data.invoiceNo],
+      [quotation ? "Quotation No." : "Invoice No.", data.invoiceNo],
       ["Customer Name :", data.customerName],
       ["Address:", data.customerAddress],
       ["Mobile No :", data.mobileNo],
       ["Date:", data.date],
       ["GSTN No.", data.customerGstn],
-      ["Brand complaint number", data.brandComplaintNo],
+      quotation ? ["Valid until", data.validUntil] : ["Brand complaint number", data.brandComplaintNo],
       ["Email :", data.customerEmail],
     ];
 
@@ -185,7 +186,12 @@ export async function generateGSTInvoice(data) {
     startPage();
   };
 
-  const FOOTER_HEIGHT = 77; // total, notes, bank details and signature stay together
+  setFont("normal", 9.5);
+  const notes = quotation
+    ? [`This is a quotation, not a tax invoice.${data.validUntil ? ` These prices are valid until ${data.validUntil}.` : ""}`, ...(data.terms?.trim() ? doc.splitTextToSize(data.terms.trim(), outerW - 6).slice(0, 12) : [])]
+    : ["Goods Sold and Service done the amount not refundable."];
+  const extraNotes = (notes.length - 1) * 4.5;
+  const FOOTER_HEIGHT = 77 + extraNotes; // total, notes, bank details and signature stay together
   startPage();
 
   setFont("normal", 10);
@@ -245,9 +251,9 @@ export async function generateGSTInvoice(data) {
   setFont("bold", 10);
   doc.text("Notes:", outerX + 2, curY);
   setFont("normal", 9.5);
-  doc.text("Goods Sold and Service done the amount not refundable.", outerX + 2, curY + 5);
+  notes.forEach((line, i) => doc.text(line, outerX + 2, curY + 5 + i * 4.5));
 
-  const bankY = curY + 15;
+  const bankY = curY + 15 + extraNotes;
   setFont("bold", 11);
   doc.text("Bank Details:", outerX + 2, bankY);
   setFont("normal", 10.5);

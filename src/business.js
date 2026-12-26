@@ -24,4 +24,6 @@ export const KNOWN_CUSTOMERS = [{
 }];
 
 export const FIRST_INVOICE_NO = 'KE0034';
+export const FIRST_QUOTATION_NO = 'KE-Q-001';
+export const QUOTATION_VALID_DAYS = 15;
 export const FIRST_WORK_ORDER_NO = 'KE-BSL-077'; // KE-BSL-076 was issued on 16-12-2026

@@ -1,8 +1,9 @@
-import { Download, FolderOpen } from 'lucide-react';
+import { Download, FileCheck, FolderOpen } from 'lucide-react';
 import { Button } from './ui';
 import { money, showDate } from '../lib/gst';
+import { DOC_TYPES } from '../lib/docTypes';
 
-export default function DocumentTable({ records, onOpen, onDownload, showType }) {
+export default function DocumentTable({ records, onOpen, onDownload, onMakeInvoice, invoicedAs, showType }) {
   return (
     <div className="table-wrap">
       <table className="stack">
@@ -12,13 +13,14 @@ export default function DocumentTable({ records, onOpen, onDownload, showType })
         <tbody>
           {records.map(r => (
             <tr key={`${r.type}-${r.id}`}>
-              <td data-label="Number"><strong>{r.id}</strong></td>
+              <td data-label="Number"><strong>{r.id}</strong>{invoicedAs?.(r) && <span className="sub">Invoiced as {invoicedAs(r)}</span>}</td>
               <td data-label="Customer">{r.customerName || '-'}</td>
-              {showType && <td data-label="Type">{r.type === 'GST' ? 'Invoice' : 'Work order'}</td>}
+              {showType && <td data-label="Type">{DOC_TYPES[r.type]?.title || r.type}</td>}
               <td data-label="Date">{showDate(r.date)}</td>
               <td data-label="Total" className="num">{money(r.amount)}</td>
               <td className="row-actions">
                 {r.data ? <>
+                  {onMakeInvoice && !invoicedAs?.(r) && <Button variant="quiet" icon={FileCheck} onClick={() => onMakeInvoice(r.data)} aria-label={`Make invoice from ${r.id}`}>Make invoice</Button>}
                   <Button variant="quiet" icon={FolderOpen} onClick={() => onOpen(r)} aria-label={`Open ${r.id}`}>Open</Button>
                   <Button variant="quiet" icon={Download} onClick={() => onDownload(r)} aria-label={`Download PDF of ${r.id}`}>PDF</Button>
                 </> : <span className="muted small">Summary only</span>}
