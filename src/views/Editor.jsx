@@ -1,12 +1,34 @@
-import { useState } from 'react';
-import { Eye, FilePlus2, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Eye, FilePlus2, Plus, Save, Trash2 } from 'lucide-react';
 import { Button, Field, PageHeader } from '../components/ui';
-import { blankItem, documentProblems, fromIso, gstinProblem, money, splitTax, toIso } from '../lib/gst';
-import { extractFields, readFileText } from '../lib/extract';
+import FileDrop from '../components/FileDrop';
+import LivePreview from '../components/LivePreview';
+import { blankItem, documentProblems, documentTotals, fromIso, gstinProblem, money, splitTax, toIso } from '../lib/gst';
+import { readDocument, readFile } from '../lib/extract';
 
-export default function Editor({ type, doc, totals, status, saving, ledgerEntry, onChange, onNew, onSave, onPreview }) {
+const WIDE = window.matchMedia('(min-width: 1000px)');
+
+function useWideScreen() {
+  const [wide, setWide] = useState(WIDE.matches);
+  useEffect(() => {
+    const update = () => setWide(WIDE.matches);
+    WIDE.addEventListener('change', update);
+    return () => WIDE.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
+const readPreviewChoice = () => {
+  try { return localStorage.getItem('show_preview') !== 'no'; } catch { return true; }
+};
+
+export default function Editor({ type, doc, totals, status, saving, customers, ledgerEntry, onChange, onNew, onSave, onPreview, onDownload }) {
   const [problems, setProblems] = useState({});
   const [upload, setUpload] = useState({ busy: false, message: '', failed: false });
+  const [downloading, setDownloading] = useState(false);
+  const wide = useWideScreen();
+  const [showPreview, setShowPreview] = useState(readPreviewChoice);
+  const live = wide && showPreview;
   const isInvoice = type === 'GST';
   const word = isInvoice ? 'invoice' : 'work order';
 
@@ -17,33 +39,57 @@ export default function Editor({ type, doc, totals, status, saving, ledgerEntry,
   const bind = field => ({ value: doc[field] ?? '', onChange: e => set(field, e.target.value), error: problems[field] });
   const setItem = (index, field, value) => set('items', doc.items.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
 
-  const handleSave = () => {
+  const addItem = () => {
+    set('items', [...doc.items, blankItem(doc.items.length + 1)]);
+    requestAnimationFrame(() => document.querySelector('.items li:last-child textarea')?.focus());
+  };
+
+  // Shows what is missing, or runs the action when the form is complete.
+  const whenComplete = action => {
     const found = documentProblems(doc);
     setProblems(found);
     if (Object.keys(found).length) {
       requestAnimationFrame(() => document.querySelector('[aria-invalid="true"], .items-error')?.focus());
       return;
     }
-    onSave();
+    action();
+  };
+  const handleSave = () => whenComplete(onSave);
+  const handleDownload = async () => {
+    setDownloading(true);
+    await onDownload();
+    setDownloading(false);
   };
 
-  const handleFile = async event => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const handleFile = async file => {
     setUpload({ busy: true, message: `Reading ${file.name}…`, failed: false });
     try {
-      const updates = extractFields(await readFileText(file), doc.fromGstn);
+      const { order, updates } = readDocument(await readFile(file), doc, customers);
       const found = Object.keys(updates).length;
       if (found) onChange(updates);
+      if (order?.received) {
+        const total = updates.items ? documentTotals({ ...doc, ...updates }).total : 0;
+        const missing = [['customerName', 'customer name'], ['customerAddress', 'address'], ['customerGstn', 'GSTIN'], ['woDate', 'work order date'], ['items', 'items']].filter(([k]) => !updates[k]).map(([, label]) => label);
+        const differs = total && order.total && Math.abs(total - order.total) > 1;
+        setUpload({
+          busy: false, failed: Boolean(missing.length || differs),
+          message: `Filled from work order ${order.workOrderNo}. ${missing.length ? `Could not find: ${missing.join(', ')}. ` : ''}${differs ? `The order total is ${money(order.total)}, but these items come to ${money(total)}. ` : ''}Check the details, and set your invoice number and date.`,
+        });
+        return;
+      }
       setUpload({
-        busy: false, failed: !found,
-        message: found ? `Filled in ${found} ${found === 1 ? 'field' : 'fields'}. Check them against the original.` : 'No invoice details were found in this file. Fill in the form by hand.',
+        busy: false, failed: found < 3,
+        message: found && found < 3 ? `Only ${found} ${found === 1 ? 'detail' : 'details'} could be read. Upload the PDF file itself, or a closer and clearer picture of the page.` : found ? `Filled in ${found} ${found === 1 ? 'field' : 'fields'}. Check them against the original.` : 'No invoice details were found in this file. Fill in the form by hand.',
       });
     } catch (error) {
       console.error('Reading the file failed:', error);
       setUpload({ busy: false, failed: true, message: error.message || 'The file could not be read.' });
     }
+  };
+
+  const togglePreview = e => {
+    setShowPreview(e.target.checked);
+    try { localStorage.setItem('show_preview', e.target.checked ? 'yes' : 'no'); } catch { /* storage is optional */ }
   };
 
   const saveLabel = saving ? 'Saving…' : `Save ${word}`;
@@ -54,21 +100,14 @@ export default function Editor({ type, doc, totals, status, saving, ledgerEntry,
         title={<>{isInvoice ? 'Invoice' : 'Work order'} {doc.invoiceNo} <span className={`tag tag-${status.tone}`}>{status.text}</span></>}
         description="Add the customer and items. GST is calculated for you."
       >
+        {wide && <label className="switch btn btn-secondary"><input type="checkbox" role="switch" checked={showPreview} onChange={togglePreview} /> Live preview</label>}
         <Button icon={FilePlus2} onClick={onNew}>{`New ${word}`}</Button>
       </PageHeader>
 
-      <div className="editor-grid">
+      <div className={`editor-grid ${live ? 'with-preview' : ''}`}>
         <div className="editor-form">
-          <section className="card autofill">
-            <div>
-              <h2>Fill from a PDF or photo</h2>
-              <p className="muted" role="status">{upload.message ? <span className={upload.failed ? 'note-error' : ''}>{upload.message}</span> : 'Reads the customer, date and items from an existing invoice.'}</p>
-            </div>
-            <label className={`btn btn-secondary ${upload.busy ? 'is-disabled' : ''}`}>
-              <Upload size={18} aria-hidden="true" /> {upload.busy ? 'Reading…' : 'Choose a file'}
-              <input type="file" className="sr-only" accept="application/pdf,image/*" disabled={upload.busy} onChange={handleFile} />
-            </label>
-          </section>
+          <FileDrop title="Fill from a PDF or photo" status={upload} onFile={handleFile}
+            hint={isInvoice ? 'Drag a file here or choose one. It reads the customer, date and items into this invoice.' : 'Drag the work order you received here, or choose the file. It fills in the customer, order number, date and items.'} />
 
           <section className="card">
             <h2>Customer</h2>
@@ -97,6 +136,14 @@ export default function Editor({ type, doc, totals, status, saving, ledgerEntry,
                 <option value="inter">Another state</option>
               </Field>
             </div>
+            {!isInvoice && (
+              <label className="check">
+                <input type="checkbox" checked={doc.addToLedger !== false} onChange={e => set('addToLedger', e.target.checked)} />
+                <span>Add to the CA sales ledger<small>{doc.addToLedger === false && ledgerEntry
+                  ? `${doc.invoiceNo} is already in the ledger. Delete it there if it should not count.`
+                  : 'Turn this off if the sale is billed on a separate invoice.'}</small></span>
+              </label>
+            )}
           </section>
 
           <section className="card">
@@ -108,45 +155,49 @@ export default function Editor({ type, doc, totals, status, saving, ledgerEntry,
                 const line = splitTax(Number(item.qty) * Number(item.unitCost), item.gstRate, totals.inter);
                 return (
                   <li key={i}>
+                    <div className="item-head">
+                      <h3>Item {i + 1}</h3>
+                      <button type="button" className="icon-btn danger" aria-label={`Remove item ${i + 1}`} onClick={() => set('items', doc.items.filter((_, n) => n !== i))}><Trash2 size={18} /></button>
+                    </div>
                     <Field label="Description" as="textarea" rows={2} className="item-desc" {...bindItem('description')} />
                     <Field label="Quantity" type="number" min="0" step="any" inputMode="decimal" {...bindItem('qty')} />
+                    {!isInvoice && <Field label="Line no." inputMode="numeric" placeholder={String(i + 1)} {...bindItem('lineNo')} />}
                     {!isInvoice && <Field label="Unit" {...bindItem('uom')} />}
                     <Field label="Rate (₹)" type="number" min="0" step="any" inputMode="decimal" {...bindItem('unitCost')} />
                     <Field label="GST %" type="number" min="0" step="any" inputMode="decimal" {...bindItem('gstRate')} />
                     <Field label="HSN/SAC" {...bindItem('hsn')} />
+                    {!isInvoice && <Field label="Tax code" {...bindItem('taxCode')} />}
                     <div className="item-total">
                       <span className="muted small">Total with GST</span>
                       <strong>{money(line.total)}</strong>
-                      <button type="button" className="icon-btn danger" aria-label={`Remove item ${i + 1}`} onClick={() => set('items', doc.items.filter((_, n) => n !== i))}><Trash2 size={18} /></button>
                     </div>
                   </li>
                 );
               })}
             </ol>
-            <Button icon={Plus} onClick={() => set('items', [...doc.items, blankItem(doc.items.length + 1)])}>Add item</Button>
+            <Button icon={Plus} onClick={addItem}>Add item</Button>
+            <dl className="totals">
+              <div><dt>Taxable value</dt><dd>{money(totals.taxable)}</dd></div>
+              {totals.inter
+                ? <div><dt>IGST</dt><dd>{money(totals.igst)}</dd></div>
+                : <><div><dt>CGST</dt><dd>{money(totals.cgst)}</dd></div><div><dt>SGST</dt><dd>{money(totals.sgst)}</dd></div></>}
+              <div className="grand"><dt>Total</dt><dd>{money(totals.total)}</dd></div>
+            </dl>
           </section>
         </div>
 
-        <aside className="card summary" aria-label="Summary">
-          <h2>Summary</h2>
-          <dl>
-            <div><dt>Taxable value</dt><dd>{money(totals.taxable)}</dd></div>
-            {totals.inter
-              ? <div><dt>IGST</dt><dd>{money(totals.igst)}</dd></div>
-              : <><div><dt>CGST</dt><dd>{money(totals.cgst)}</dd></div><div><dt>SGST</dt><dd>{money(totals.sgst)}</dd></div></>}
-            <div className="grand"><dt>Total</dt><dd>{money(totals.total)}</dd></div>
-          </dl>
-          {!isInvoice && (
-            <label className="check">
-              <input type="checkbox" checked={doc.addToLedger !== false} onChange={e => set('addToLedger', e.target.checked)} />
-              <span>Add to the CA sales ledger<small>{doc.addToLedger === false && ledgerEntry
-                ? `${doc.invoiceNo} is already in the ledger. Delete it there if it should not count.`
-                : 'Turn this off if the sale is billed on a separate invoice.'}</small></span>
-            </label>
-          )}
-          <Button variant="primary" icon={Save} onClick={handleSave} disabled={saving} className="save-main">{saveLabel}</Button>
-          <Button icon={Eye} onClick={onPreview}>Preview PDF</Button>
-          <p className="muted small">Previewing does not save anything. Bank details come from <a href="#business">Settings</a>.</p>
+        <aside className="card pane" aria-label="Total and preview">
+          <div className="pane-head">
+            <div><span className="muted small">Total with GST</span><strong>{money(totals.total)}</strong></div>
+            <div className="actions">
+              <Button icon={Download} onClick={() => whenComplete(handleDownload)} disabled={downloading}>{downloading ? 'Preparing…' : 'Download PDF'}</Button>
+              <Button variant="primary" icon={Save} onClick={handleSave} disabled={saving} className="save-main">{saveLabel}</Button>
+            </div>
+          </div>
+          {live
+            ? <LivePreview type={type} doc={doc} />
+            : <Button icon={Eye} onClick={onPreview}>Preview PDF</Button>}
+          {!live && <p className="muted small">Previewing does not save anything. Bank details come from <a href="#business">Settings</a>.</p>}
         </aside>
       </div>
 

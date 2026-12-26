@@ -148,7 +148,7 @@ export function documentProblems(doc) {
 
 const COMPARED = ['invoiceNo', 'date', 'workOrderNo', 'woDate', 'customerName', 'customerAddress', 'customerGstn', 'mobileNo',
   'customerEmail', 'brandComplaintNo', 'supply', 'addToLedger', 'fromPhone', 'fromEmail', 'fromGstn', 'acNo', 'ifsc', 'bankHolder'];
-const ITEM_KEYS = ['siNo', 'description', 'hsn', 'qty', 'uom', 'unitCost', 'gstRate'];
+const ITEM_KEYS = ['siNo', 'lineNo', 'taxCode', 'description', 'hsn', 'qty', 'uom', 'unitCost', 'gstRate'];
 const fingerprint = doc => JSON.stringify([
   COMPARED.map(k => String(doc[k] ?? '')),
   doc.items.map(i => ITEM_KEYS.map(k => String(i[k] ?? ''))),

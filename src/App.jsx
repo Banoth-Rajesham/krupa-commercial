@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, Settings as SettingsIcon, Share2, ShoppingBag, X } from 'lucide-react';
-import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO } from './business';
+import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, FIRST_WORK_ORDER_NO, KNOWN_CUSTOMERS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { blankDocument, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
@@ -124,7 +124,9 @@ export default function App() {
   const startNew = type => guardDraft(() => {
     const details = Object.fromEntries(Object.keys(DEFAULT_DETAILS).map(k => [k, doc[k] ?? DEFAULT_DETAILS[k]]));
     const numbers = [...history.map(h => h.id), ...caBills.filter(b => b.type === 'Sales').map(b => b.invoiceNo)];
-    setDoc({ ...blankDocument(details, nextInvoiceNo(numbers, doc.invoiceNo || FIRST_INVOICE_NO)), editedAt: Date.now() });
+    // Invoices and work orders can use different number series, so continue from the last one of the same kind.
+    const last = history.find(h => h.type === type)?.id || (type === 'GST' ? FIRST_INVOICE_NO : FIRST_WORK_ORDER_NO);
+    setDoc({ ...blankDocument(details, nextInvoiceNo(numbers, last)), editedAt: Date.now() });
     go(type === 'GST' ? 'invoice' : 'work-order');
   });
 
@@ -199,7 +201,13 @@ export default function App() {
     } catch (error) {
       console.error('Download failed:', error);
       notify(error.message || 'The download did not finish.', 'error');
+      return false;
     }
+    return true;
+  };
+  const downloadDraft = async type => {
+    const done = await download(type, doc);
+    if (done && !isSaved(type)) notify(`PDF downloaded. ${doc.invoiceNo} is not saved yet, so it is not in your records or the CA ledger.`);
   };
   const downloadRecord = record => download(record.type, record.data);
 
@@ -273,7 +281,7 @@ export default function App() {
           {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} invoiceNo={doc.invoiceNo} loading={api.status === 'checking'} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} />}
-          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} />}
+          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}

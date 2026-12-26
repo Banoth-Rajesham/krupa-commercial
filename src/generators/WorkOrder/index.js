@@ -1,8 +1,12 @@
 import { jsPDF } from "jspdf";
 import { BUSINESS } from "../../business";
+import { addFonts } from "../fonts";
+import { PAGE_BOTTOM, numberPages, toRows } from "../pages";
 import { splitTax, isInterState } from "../../lib/gst";
 
 const inr = n => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const dotted = date => String(date || '').replace(/-/g, '.');
 
 function amountToWordsINR(num) {
   const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
@@ -12,7 +16,7 @@ function amountToWordsINR(num) {
     let str = '';
     const n2w = (n) => {
       if (n < 20) return a[n];
-      if (n < 100) return b[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + a[n % 10] : '');
+      if (n < 100) return b[Math.floor(n / 10)] + ' ' + a[n % 10];
       if (n < 1000) return a[Math.floor(n / 100)] + 'Hundred ' + (n % 100 !== 0 ? n2w(n % 100) : '');
       return '';
     };
@@ -24,228 +28,206 @@ function amountToWordsINR(num) {
   };
   const whole = Math.floor(num);
   const fraction = Math.round((num - whole) * 100);
-  let res = convert(whole);
-  if (fraction > 0) res += 'And ' + convert(fraction).replace('Rupees ','') + 'Paise ';
-  return res.trim();
+  const words = n => convert(n).trim().toUpperCase();
+  return `${words(whole)} RUPEES${fraction > 0 ? ` AND ${words(fraction)} PAISA` : ''} ONLY.`;
 }
+
+// Measured from the signed original (KE-BSL-076), in millimetres. Heights are counted from the top border.
+const X = { left: 10, no: 18.7, mid: 83.6, unit: 107.4, tax: 129.9, value: 150.9, right: 199.8 };
+const DETAIL_ROWS = [3.9, 4.8, 3.9, 3.9, 4, 3.9, 4, 3.9];
+const ORIGINAL_TOP = 43.4;
+const COMPACT_TOP = 10; // used when the items need more room than one page has
+const LINE = 4;
+const FOOTER_HEIGHT = 63.7; // totals and the signature space stay together
+const SINGLE_ROW = 52.3;
 
 export async function generateWorkOrder(data) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-
+  await addFonts(doc);
   const inter = isInterState(data.supply, data.fromGstn, data.customerGstn);
-  const pageW = 210;
-  const marginX = 10;
-  const marginY = 10;
-  const contentW = pageW - marginX * 2;
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.2);
 
-  const BLUE = [26, 91, 156];
-  const BLACK = [0, 0, 0];
-  const GRID_LINE = [180, 180, 180];
-  const GRID_BORDER = [0, 0, 0];
-
-  const setFont = (style = "normal", size = 10) => {
-    doc.setFont("times", style);
+  const write = (text, x, y, { font = "Caladea", style = "normal", size = font === "Caladea" ? 9.2 : 8.8, align = "left" } = {}) => {
+    doc.setFont(font, style);
     doc.setFontSize(size);
+    doc.text(text, x, y, { align });
   };
+  const hLine = (x1, x2, y) => doc.line(x1, y, x2, y);
+  const vLine = (x, y1, y2) => doc.line(x, y1, x, y2);
+  const centre = (a, b) => (a + b) / 2;
+  const calibri = { font: "Carlito", align: "center" };
+  const calibriBold = { ...calibri, style: "bold" };
+  const cambria = { align: "center" };
+  const cambriaBold = { ...cambria, style: "bold" };
 
-  const hLine = (x1, x2, y, color = BLACK, lw = 0.2) => {
-    doc.setDrawColor(...color);
-    doc.setLineWidth(lw);
-    doc.line(x1, y, x2, y);
-  };
-
-  const vLine = (x, y1, y2, color = BLACK, lw = 0.2) => {
-    doc.setDrawColor(...color);
-    doc.setLineWidth(lw);
-    doc.line(x, y1, x, y2);
-  };
-
-  const outerX = marginX;
-  let curY = marginY;
-  const outerW = contentW;
-
-  // Header
-  curY += 8;
-  setFont("bold", 28);
-  doc.setTextColor(...BLUE);
-  doc.text(BUSINESS.name, outerX + outerW / 2, curY + 6, { align: "center" });
-
-  setFont("normal", 9.5);
-  doc.setTextColor(...BLACK);
-  doc.text(`Address: ${BUSINESS.addressLines[0]}`, outerX + outerW / 2, curY + 14, { align: "center" });
-  doc.text(BUSINESS.addressLines[1], outerX + outerW / 2, curY + 18, { align: "center" });
-  doc.text(`PH NO: ${data.fromPhone || ""}`, outerX + outerW / 2, curY + 22, { align: "center" });
-  curY += 28;
-
-  // Tax Invoice Bar
-  doc.setFillColor(248, 184, 139); 
-  doc.rect(outerX, curY, outerW, 8, 'F');
-  hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
-  hLine(outerX, outerX + outerW, curY + 8, GRID_BORDER, 0.4);
-  setFont("bold", 12);
-  doc.text("TAX INVOICE", outerX + outerW / 2, curY + 5.5, { align: "center" });
-  curY += 8;
-
-  const woCols = {
-    sl:    { x: outerX,            w: 12 },
-    desc:  { x: outerX + 12,       w: 85 }, // Adjusted from 88
-    qty:   { x: outerX + 97,       w: 25 }, // Increased to fit "Quantity / UOM"
-    unit:  { x: outerX + 122,      w: 22 }, 
-    tax:   { x: outerX + 144,      w: 22 }, 
-    gst:   { x: outerX + 166,      w: 24 }, // Increased
-  };
-
-  // Details Grid
-  const detailsStartY = curY;
-  const splitX = outerX + 97; // Aligned with woCols.qty.x
-  const rightColX = splitX;
-  setFont("normal", 11);
-  doc.text("To,", outerX + 3, curY + 5);
-  setFont("bold", 11.5);
-  doc.text(data.customerName || "", outerX + 3, curY + 11);
-  setFont("normal", 10.5);
-  const addrLines = doc.splitTextToSize(data.customerAddress || "", splitX - outerX - 5);
-  doc.text(addrLines, outerX + 3, curY + 17);
-
-  const rdRows = [
-    ["Work Order No", data.workOrderNo],
-    ["WO Date", data.woDate],
-    ["Supplier Name", BUSINESS.displayName],
-    ["Supplier code", BUSINESS.supplierCode],
-    ["Invoice No", data.invoiceNo],
-    ["Invoice Date", data.date],
-    ["Vendor GSTIN:", data.fromGstn],
-    ["PAN No.", String(data.fromGstn || "").slice(2, 12)],
+  // Left side of the details: name and address, one line in each row
+  doc.setFont("Caladea", "normal");
+  doc.setFontSize(9.2);
+  const wrap = text => doc.splitTextToSize(String(text || ""), X.mid - X.no - 1.6).filter(line => line.trim());
+  const leftRows = ["To,", ...wrap(data.customerName), ...wrap(data.customerAddress)];
+  const gstinRow = data.customerGstn ? Math.max(leftRows.length, 6) : -1;
+  const rightRows = [
+    ["Work Order No", data.workOrderNo], ["WO Date", dotted(data.woDate)],
+    ["Supplier Name", BUSINESS.displayName], ["Supplier code", BUSINESS.supplierCode],
+    ["Invoice No", data.invoiceNo], ["Invoice Date", dotted(data.date)],
+    ["Vendor GSTIN:", data.fromGstn, "bold"], ["PAN No.", String(data.fromGstn || "").slice(2, 12), "bold"],
   ];
+  const detailHeights = Array.from({ length: Math.max(8, leftRows.length, gstinRow + 2) }, (_, i) => DETAIL_ROWS[i] ?? 3.9);
+  const headHeight = 49.2 + detailHeights.reduce((a, b) => a + b, 0) + 3.9 + 8.4;
 
-  const internalDivX = rightColX + 35; // Fixed width for labels (35mm)
+  const single = data.items.length === 1;
+  doc.setFont("Carlito", "normal");
+  doc.setFontSize(8.8);
+  const rows = toRows(doc, data.items, X.mid - X.no - 2, Math.floor((PAGE_BOTTOM - COMPACT_TOP - headHeight - 6) / LINE));
+  const rowHeight = ({ lines }) => Math.max(single && rows.length === 1 ? SINGLE_ROW : 14, lines.length * LINE + 6);
+  const onOnePage = ORIGINAL_TOP + headHeight + rows.reduce((sum, row) => sum + rowHeight(row), 0) + FOOTER_HEIGHT <= PAGE_BOTTOM;
+  const top = onOnePage ? ORIGINAL_TOP : COMPACT_TOP;
 
-  let tempY = detailsStartY;
-  rdRows.forEach((row, i) => {
-    const h = 7.5;
-    setFont("bold", 10.5);
-    doc.text(row[0], rightColX + 2, tempY + 5.5);
-    setFont("normal", 10.5);
-    doc.text(String(row[1] || ""), internalDivX + 2, tempY + 5.5);
-    if (i < rdRows.length - 1) hLine(rightColX, outerX + outerW, tempY + h, GRID_LINE, 0.2);
-    tempY += h;
-  });
+  let y = top;
+  let tableTop = top;
 
-  // Ensure the section is tall enough for both the address and the details grid
-  const leftSectionHeight = 17 + addrLines.length * 5;
-  const finalGridY = Math.max(tempY, detailsStartY + leftSectionHeight);
+  // Every page starts with the same letterhead, details and table headings.
+  const startPage = () => {
+    doc.setTextColor(68, 84, 106);
+    write(BUSINESS.name, 109.4, top + 17.4, { font: "times", size: 26.6, align: "center" });
+    doc.setTextColor(0, 0, 0);
+    const letter = { font: "times", align: "center" };
+    write(`Address: ${BUSINESS.addressLines[0]}`, 109.2, top + 23.2, letter);
+    write(BUSINESS.addressLines[1], 109.2, top + 27.2, letter);
+    write(`PH NO: ${String(data.fromPhone || "").split(",")[0].trim()}`, 109.2, top + 31.2, letter);
 
-  vLine(outerX, detailsStartY, finalGridY, GRID_BORDER, 0.4);
-  vLine(rightColX, detailsStartY, finalGridY, GRID_BORDER, 0.3); // Darker divider
-  vLine(internalDivX, detailsStartY, finalGridY, GRID_BORDER, 0.3); // Darker divider
-  vLine(outerX + outerW, detailsStartY, finalGridY, GRID_BORDER, 0.4);
-  hLine(outerX, outerX + outerW, finalGridY, GRID_BORDER, 0.4);
-  curY = finalGridY;
+    doc.setFillColor(244, 176, 132);
+    doc.rect(X.left, top + 40.15, X.right - X.left, 5.3, "FD");
+    write("TAX INVOICE", 105, top + 44.3, { size: 11.9, align: "center" });
 
-  // Table
-  const tableStartY = curY; // Start of items table
-  const tblH = 14;
-  doc.setFillColor(245, 245, 245);
-  doc.rect(outerX, curY, outerW, tblH, 'F');
-  setFont("bold", 9.5); // Slightly smaller to ensure fit
-  doc.text("SI NO", colsToX(woCols.sl), curY + 8, { align: "center" });
-  doc.text("Description/HSN/SAC Code", colsToX(woCols.desc), curY + 8, { align: "center" });
-  doc.text("Quantity / UOM", colsToX(woCols.qty), curY + 8, { align: "center" });
-  doc.text("Unit Rate", colsToX(woCols.unit), curY + 5.5, { align: "center" });
-  doc.text("(INR)", colsToX(woCols.unit), curY + 10.5, { align: "center" });
-  doc.text("Tax Amt", colsToX(woCols.tax), curY + 5.5, { align: "center" });
-  doc.text("(INR)", colsToX(woCols.tax), curY + 10.5, { align: "center" });
-  doc.text("GST Details", colsToX(woCols.gst), curY + 8, { align: "center" });
-  hLine(outerX, outerX + outerW, curY + tblH, GRID_BORDER, 0.4);
-  curY += tblH;
+    // Details
+    y = top + 49.2;
+    const gridTop = y;
+    hLine(X.left, X.right, y);
+    detailHeights.forEach((height, i) => {
+      y += height;
+      const base = y - 0.85;
+      if (i < leftRows.length) write(leftRows[i], X.no + 0.7, base);
+      if (i === gstinRow) {
+        write("GSTIN No: ", X.no + 0.7, base);
+        write(data.customerGstn, X.no + 0.7 + doc.getTextWidth("GSTIN No: "), base, { style: "bold" });
+      }
+      if (rightRows[i]) {
+        const [label, value, style] = rightRows[i];
+        write(label, X.unit + 0.6, base);
+        write(String(value || ""), X.value + 0.6, base, { style });
+      }
+      const fromEnd = detailHeights.length - 1 - i;
+      if (fromEnd === 0) hLine(X.left, X.right, y);
+      else if (fromEnd <= 2) hLine(X.no, X.right, y);
+      else { hLine(X.no, X.mid, y); hLine(X.unit, X.right, y); }
+    });
+    [X.no, X.mid, X.unit, X.value].forEach(x => vLine(x, gridTop, y));
 
-  function colsToX(c) { return c.x + c.w / 2; }
+    // Table headings
+    y += 3.9;
+    tableTop = y;
+    hLine(X.left, X.right, y);
+    write("Sl NO", centre(X.left, X.no), y + 5.3, calibriBold);
+    write("Description/HSN/SAC Code", centre(X.no, X.mid), y + 7.3, cambriaBold);
+    write("Quantity / UOM", centre(X.mid, X.unit), y + 5.3, calibriBold);
+    write("Unit Rate", centre(X.unit, X.tax), y + 3.4, cambriaBold);
+    write("(INR)", centre(X.unit, X.tax), y + 7.3, cambriaBold);
+    write("Tax Amt", centre(X.tax, X.value), y + 3.4, cambriaBold);
+    write("(INR)", centre(X.tax, X.value), y + 7.3, cambriaBold);
+    write("Tax Rate%", centre(X.value, X.right), y + 3.3, calibriBold);
+    write("Tax Code", centre(X.value, X.right), y + 7.3, calibriBold);
+    y += 8.4;
+    hLine(X.left, X.right, y);
+  };
 
+  const closeTable = () => [X.no, X.mid, X.unit, X.tax, X.value].forEach(x => vLine(x, tableTop, y));
+  const drawBorder = () => doc.rect(X.left, top, X.right - X.left, y - top);
+  const nextPage = () => {
+    closeTable();
+    drawBorder();
+    doc.addPage();
+    startPage();
+  };
+
+  startPage();
+  const firstRowY = y;
   let sumBase = 0;
   let sumTax = 0;
 
-  data.items.forEach((item, i) => {
-    const descLines = doc.splitTextToSize(item.description, woCols.desc.w - 4);
-    const rowH = Math.max(50, descLines.length * 7 + 10);
-    const midY = curY + (rowH / 2);
+  rows.forEach((row, i) => {
+    const { item, lines, serial } = row;
+    const height = rowHeight(row);
+    // The last row moves together with the totals, so totals are not left alone on a page.
+    if (y > firstRowY && y + height + (i === rows.length - 1 ? FOOTER_HEIGHT : 0) > PAGE_BOTTOM) nextPage();
+    const base = y + height / 2 + 1.05;
+    const spread = (count, n) => base + (n - (count - 1) / 2) * LINE;
 
-    const line = splitTax(Number(item.qty) * Number(item.unitCost), item.gstRate, inter);
-    const base = line.taxable;
-    const tax = line.gst;
-    sumBase += base;
-    sumTax += tax;
-
-    setFont("bold", 11.5);
-    doc.text(String(item.siNo || (i+1)), colsToX(woCols.sl), midY, { align: "center" });
-    setFont("normal", 11);
-    doc.text(descLines, woCols.desc.x + 2, curY + 12);
-    doc.text(Number(item.qty).toFixed(3), colsToX(woCols.qty), midY - 2, { align: "center" });
-    doc.text(item.uom || "AU", colsToX(woCols.qty), midY + 4, { align: "center" });
-    doc.text(inr(item.unitCost), colsToX(woCols.unit), midY, { align: "center" });
-    doc.text(inr(tax), colsToX(woCols.tax), midY, { align: "center" });
-    setFont("normal", 7.5); // Very small to ensure it stays inside the box
-    if (inter) {
-      doc.text(`IGST : ${inr(line.igst)}`, colsToX(woCols.gst), midY, { align: "center" });
-    } else {
-      doc.text(`SGST : ${inr(line.sgst)}`, colsToX(woCols.gst), midY - 3.5, { align: "center" });
-      doc.text(`CGST : ${inr(line.cgst)}`, colsToX(woCols.gst), midY + 3.5, { align: "center" });
+    // The number is written first: "Fill from a PDF" reads the text in this order.
+    if (serial) write(String(item.lineNo || serial), centre(X.left, X.no), base, calibriBold);
+    lines.forEach((line, n) => write(line, X.no + 0.7, spread(lines.length, n), { font: "Carlito" }));
+    if (serial) {
+      const line = splitTax(Number(item.qty) * Number(item.unitCost), item.gstRate, inter);
+      sumBase += line.taxable;
+      sumTax += line.gst;
+      write(`${Number(item.qty).toFixed(3)} ${item.uom || "AU"}`, centre(X.mid, X.unit), base, calibri);
+      write(inr(item.unitCost), centre(X.unit, X.tax), base, calibri);
+      write(inr(line.gst), centre(X.tax, X.value), base, cambria);
+      const rate = Number(item.gstRate) || 0;
+      const details = inter
+        ? [`IGST : ${rate.toFixed(2)}    Tax Amt : ${inr(line.igst)}`]
+        : [`SGST : ${(rate / 2).toFixed(2)}    Tax Amt : ${inr(line.sgst)}`, `CGST : ${(rate / 2).toFixed(2)}    Tax Amt : ${inr(line.cgst)}`];
+      if (item.taxCode) details.push(item.taxCode);
+      details.forEach((text, n) => write(text, centre(X.value, X.right), spread(details.length, n), calibri));
     }
+    y += height;
+    hLine(X.left, X.right, y);
+  });
+  if (y + FOOTER_HEIGHT > PAGE_BOTTOM) nextPage();
+  closeTable();
 
-    hLine(outerX, outerX + outerW, curY + rowH, GRID_LINE, 0.2);
-    curY += rowH;
+  // Total in words: bold label, then the words, centred over as many lines as needed
+  const totalsTop = y;
+  const label = "Total Amount in Words:";
+  const width = text => { doc.setFontSize(8.8); return doc.getTextWidth(text); };
+  doc.setFont("Carlito", "bold");
+  const labelWidth = width(label) + 1.4;
+  doc.setFont("Carlito", "normal");
+  const lines = [""];
+  for (const word of amountToWordsINR(Math.round((sumBase + sumTax) * 100) / 100).split(" ")) {
+    const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+    if (width(next) + (lines.length === 1 ? labelWidth : 0) > X.tax - X.left - 1.6) lines.push(word);
+    else lines[lines.length - 1] = next;
+  }
+  lines.forEach((text, n) => {
+    doc.setFont("Carlito", "normal");
+    const lead = n === 0 ? labelWidth : 0;
+    const start = centre(X.left, X.tax) - (width(text) + lead) / 2;
+    if (n === 0) write(label, start, totalsTop + 7.4, { font: "Carlito", style: "bold" });
+    write(text, start + lead, totalsTop + 7.4 + n * LINE, { font: "Carlito" });
   });
 
-  Object.values(woCols).forEach((c, idx) => { 
-    if (idx > 0) vLine(c.x, tableStartY, curY, GRID_BORDER, 0.3); 
-  });
-  vLine(outerX, tableStartY, curY, GRID_BORDER, 0.4);
-  vLine(outerX + outerW, tableStartY, curY, GRID_BORDER, 0.4);
+  const totalRow = (labels, amount, height, labelBase, amountBase) => {
+    labels.forEach((text, n) => write(text, centre(X.tax, X.value), y + labelBase + n * 3.9, cambria));
+    write("₹", X.value + 1.8, y + amountBase, { font: "Carlito", style: "bold", size: 11.3 });
+    write(inr(amount), X.right - 0.9, y + amountBase, { style: "bold", size: 11.3, align: "right" });
+    y += height;
+  };
+  totalRow(["Net Amt(INR)"], sumBase, 8.7, 3.5, 5.6);
+  hLine(X.tax, X.right, y);
+  totalRow(["Taxes (INR)"], sumTax, 6.8, 4.5, 4.7);
+  hLine(X.tax, X.right, y);
+  totalRow(["Total", "Value(INR)"], sumBase + sumTax, 9.4, 3.8, 6);
+  hLine(X.left, X.right, y);
+  vLine(X.tax, totalsTop, y);
+  vLine(X.value, totalsTop, y);
 
-  // Totals
-  const sumTotal = Math.round((sumBase + sumTax) * 100) / 100;
-  const footerX = woCols.qty.x; // Moved left to give more space
-  const footerW = outerW - (footerX - outerX);
-  const footerDivX = footerX + (footerW * 0.5); // Center the divider in the wider box
+  // Empty space for the digital signature
+  y += 38.8;
+  write("Authorized Stamp & Signature", X.no + 0.9, y - 1, { size: 11.9 });
 
-  const footerRows = [
-    ["Net Amt(INR)", inr(sumBase)],
-    ["Taxes (INR)", inr(sumTax)],
-    ["Total Value(INR)", inr(sumTotal)]
-  ];
-
-  hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
-  setFont("normal", 10.5); // Changed from bold to normal
-  const words = `${amountToWordsINR(sumTotal).toUpperCase()} Rupees`;
-  const wordWrap = doc.splitTextToSize(`Total WO Amount in words: ${words}`, footerX - outerX - 5);
-  doc.text(wordWrap, outerX + 2, curY + 8);
-
-  footerRows.forEach((r, i) => {
-    const h = 10;
-    setFont("bold", 10.5);
-    doc.text(r[0], footerX + 3, curY + 6.5);
-    vLine(footerDivX, curY, curY + h, GRID_BORDER, 0.3);
-    doc.text("Rs. ", footerDivX + 3, curY + 6.5); 
-    doc.text(r[1], outerX + outerW - 3, curY + 6.5, { align: "right" });
-    if (i < 2) hLine(footerX, outerX + outerW, curY + h, GRID_LINE, 0.2);
-    curY += h;
-  });
-
-  vLine(footerX, curY - 30, curY, GRID_BORDER, 0.4);
-  vLine(footerDivX, curY - 30, curY, GRID_BORDER, 0.3);
-  hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
-
-  // Bottom Space
-  const bottomH = 55;
-  vLine(outerX, curY, curY + bottomH, GRID_BORDER, 0.4);
-  vLine(outerX + outerW, curY, curY + bottomH, GRID_BORDER, 0.4);
-  curY += bottomH;
-  setFont("bold", 12.5);
-  doc.text("Authorized Stamp & Signature", outerX + 8, curY - 10);
-  hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
-
-  doc.setDrawColor(...BLUE);
-  doc.setLineWidth(0.6);
-  doc.rect(outerX, marginY, outerW, curY - marginY);
-
+  drawBorder();
+  numberPages(doc);
   return doc;
 }

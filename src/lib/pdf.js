@@ -4,16 +4,15 @@ import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 let worker;
 function openPdf(data) {
   if (!worker) {
-    worker = new PdfWorker();
-    pdfjs.GlobalWorkerOptions.workerPort = worker;
+    worker = new pdfjs.PDFWorker({ port: new PdfWorker() });
   }
-  return pdfjs.getDocument({ data }).promise;
+  return pdfjs.getDocument({ data, worker }).promise;
 }
 
-export async function renderPdf(blob, container, isCancelled) {
+export async function renderPdf(blob, container, isCancelled, limit = Infinity) {
   const pdf = await openPdf(await blob.arrayBuffer());
   const pages = [];
-  for (let n = 1; n <= pdf.numPages; n++) {
+  for (let n = 1; n <= Math.min(pdf.numPages, limit) && !isCancelled(); n++) {
     const page = await pdf.getPage(n);
     const canvas = document.createElement('canvas');
     const viewport = page.getViewport({ scale: 2 });
@@ -24,15 +23,30 @@ export async function renderPdf(blob, container, isCancelled) {
     await page.render({ canvas, viewport }).promise;
     pages.push(canvas);
   }
+  await pdf.loadingTask.destroy();
   if (!isCancelled()) container.replaceChildren(...pages);
 }
 
-export async function pdfText(file) {
+// Returns the text as printed, and each piece of text with its position (y counts down from the first page).
+export async function readPdf(file) {
   const pdf = await openPdf(await file.arrayBuffer());
   let text = '';
+  const words = [];
   for (let n = 1; n <= pdf.numPages; n++) {
-    const content = await (await pdf.getPage(n)).getTextContent();
-    text += content.items.map(item => item.str).join(' ') + '\n';
+    const page = await pdf.getPage(n);
+    const { items } = await page.getTextContent();
+    text += items.map(item => item.str).join(' ') + '\n';
+    for (const item of items) {
+      if (item.str.trim()) words.push({ text: item.str, x: item.transform[4], y: n * 10000 - item.transform[5], w: item.width, h: item.height || 10 });
+    }
   }
-  return text;
+  await pdf.loadingTask.destroy();
+  return { text, words };
+}
+
+// Pictures of the first pages, for reading scanned PDFs.
+export async function pdfPictures(file, limit = 3) {
+  const holder = document.createElement('div');
+  await renderPdf(file, holder, () => false, limit);
+  return [...holder.children];
 }

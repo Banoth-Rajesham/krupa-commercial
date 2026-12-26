@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Eye, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
 import { STATES, billGst, fromIso, homeState, money, showDate, splitTax, toIso, todayStr } from '../lib/gst';
-import { onlineSalesExcel, saveFile } from '../lib/files';
+import { excelFile, onlineSalesSheet, saveFile } from '../lib/files';
+import SheetPreview from '../components/SheetPreview';
 
 const PLATFORMS = [['Flipkart', 'Flipkart'], ['Amazon', 'Amazon']];
 const STATE_NAMES = Object.values(STATES).sort();
@@ -50,12 +51,13 @@ export default function OnlineSales({ sales, sellerGstin, onSave, onDelete, noti
   const [platform, setPlatform] = useState('Flipkart');
   const [panel, setPanel] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
   const shown = sales.filter(b => b.platform === platform);
   const sum = get => shown.reduce((total, b) => total + (Number(get(b)) || 0), 0);
 
   const exportExcel = async () => {
     try {
-      await saveFile(onlineSalesExcel(shown, showDate), `${platform}-sales-${toIso(todayStr())}.xls`);
+      await saveFile(excelFile(onlineSalesSheet(shown, showDate)), `${platform}-sales-${toIso(todayStr())}.xls`);
     } catch (error) {
       notify(error.message || 'The export did not finish.', 'error');
     }
@@ -64,6 +66,7 @@ export default function OnlineSales({ sales, sellerGstin, onSave, onDelete, noti
   return (
     <>
       <PageHeader title="Online sales" description="Marketplace orders for tax filing">
+        <Button icon={Eye} onClick={() => setPreviewing(true)}>Preview Excel</Button>
         <Button variant="primary" icon={FileSpreadsheet} onClick={exportExcel} disabled={!shown.length}>{`Export ${platform}`}</Button>
       </PageHeader>
 
@@ -106,6 +109,7 @@ export default function OnlineSales({ sales, sellerGstin, onSave, onDelete, noti
       </section>
 
       {panel && <SalePanel sale={panel.sale} platform={platform} home={homeState(sellerGstin)} onSave={onSave} onClose={() => setPanel(null)} />}
+      {previewing && <SheetPreview title={`${platform} sales`} html={onlineSalesSheet(shown, showDate)} canExport={shown.length > 0} onExport={exportExcel} onClose={() => setPreviewing(false)} />}
       {deleting && <Confirm danger title="Delete this sale?" action="Delete sale" message={`The order for ${deleting.beneficiaryName} will be removed from the ${platform} export. This cannot be undone.`} onConfirm={() => onDelete(deleting.id)} onClose={() => setDeleting(null)} />}
     </>
   );
