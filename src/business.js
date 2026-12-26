@@ -4,7 +4,7 @@ export const BUSINESS = {
   displayName: 'Krupa Enterprises',
   addressLines: ['3-3-5/56/5/4/1/A, SRI NAGAR COLONY, RAMANTHAPUR', 'HYDERABAD, 500013'],
   supplierCode: 'LK01180-00',
-  stampUrl: '/stamp_sig.png',
+  stampUrl: '/api/stamp', // behind the sign-in, so nobody else can copy the stamp,
 };
 
 export const DEFAULT_DETAILS = {

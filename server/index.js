@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
@@ -11,7 +12,9 @@ const DATABASE_URL = process.env.DATABASE_URL;
 app.disable('x-powered-by');
 app.use(express.json({ limit: '4mb' }));
 app.use('/api', (req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+  // On your own computer there is no password, so only pages opened from this computer may use the server.
+  if (!process.env.VERCEL && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || '')) return res.status(403).json({ error: 'Not allowed.' });
+  res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   next();
 }, requireSetup);
 
@@ -87,6 +90,10 @@ app.delete('/api/ecombills/:id', remove('ecom_bills'));
 app.get('/api/links', list('links', 'asc'));
 app.put('/api/links/:id', save('links'));
 app.delete('/api/links/:id', remove('links'));
+
+app.get('/api/stamp', (req, res) => {
+  res.type('png').send(fs.readFileSync(path.join(__dirname, 'private', 'stamp_sig.png')));
+});
 
 app.get('/api/draft', async (req, res) => {
   const { rows } = await pool.query(`select data from drafts where key = 'invoice_draft'`);

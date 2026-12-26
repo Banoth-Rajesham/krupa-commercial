@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const { Pool, types } = require('pg');
 
 // Postgres returns NUMERIC as text; the website expects numbers.
@@ -50,9 +51,8 @@ const SCHEMA = `
 
 function sslFor(url) {
   if (['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return false;
-  // With Supabase's certificate file the server's identity is checked too; without it the connection is only encrypted.
-  const file = process.env.SUPABASE_CA_FILE;
-  return file ? { ca: fs.readFileSync(file, 'utf8') } : { rejectUnauthorized: false };
+  // Supabase's public certificate proves that this really is Supabase, so nobody in between can read the password or data.
+  return { ca: fs.readFileSync(process.env.SUPABASE_CA_FILE || path.join(__dirname, 'supabase-ca.crt'), 'utf8') };
 }
 
 function createPool(address) {

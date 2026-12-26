@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.js', 'vite.config.js'],
+    files: ['server/**/*.js', 'vite.config.js', 'vite-security.js'],
     languageOptions: {
       globals: globals.node,
     },

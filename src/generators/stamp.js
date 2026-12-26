@@ -3,7 +3,7 @@ export const STAMP = 38; // millimetres, the size of a real round stamp
 // Loaded once and shrunk to print size, so the live preview can redraw quickly.
 let stampImage;
 export const loadStamp = (url) => {
-  stampImage ??= new Promise((resolve) => {
+  stampImage ??= new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       const scale = Math.min(1, 700 / Math.max(img.width, img.height));
@@ -19,7 +19,8 @@ export const loadStamp = (url) => {
       ink.drawImage(img, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
       resolve(canvas.toDataURL('image/png'));
     };
-    img.onerror = () => { stampImage = undefined; resolve(null); };
+    // Never print an invoice without its stamp unnoticed.
+    img.onerror = () => { stampImage = undefined; reject(new Error('The stamp could not be loaded. Refresh the page, sign in and try again.')); };
     img.src = url;
   });
   return stampImage;
