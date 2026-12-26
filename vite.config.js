@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   plugins: [react()],
+  worker: { format: 'es' },
   resolve: {
     alias: {
       "@": path.resolve(fileURLToPath(new URL('.', import.meta.url)), 'src'),
@@ -12,7 +13,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://localhost:5000',
+      '/api': 'http://127.0.0.1:5000',
     },
   },
 })

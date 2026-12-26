@@ -1,4 +1,8 @@
 import { jsPDF } from "jspdf";
+import { BUSINESS } from "../../business";
+import { splitTax, isInterState } from "../../lib/gst";
+
+const inr = n => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export async function generateGSTInvoice(data) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
@@ -47,7 +51,8 @@ export async function generateGSTInvoice(data) {
     });
   };
 
-  const stampSigUrl = data.noStamp ? null : await loadImage('/stamp_sig.png');
+  const stampSigUrl = BUSINESS.stampUrl ? await loadImage(BUSINESS.stampUrl) : null;
+  const inter = isInterState(data.supply, data.fromGstn, data.customerGstn);
 
   let curY = marginY;
 
@@ -55,13 +60,13 @@ export async function generateGSTInvoice(data) {
   curY += 8;
   setFont("bold", 26);
   doc.setTextColor(...BLUE);
-  doc.text("KRUPA ENTERPRISES", outerX + outerW/2, curY, { align: "center" });
+  doc.text(BUSINESS.name, outerX + outerW/2, curY, { align: "center" });
 
   setFont("normal", 9.5);
   doc.setTextColor(...BLACK);
-  doc.text("Adress:3-3-5/56/5/4/1/A, SRI NAGAR COLONY, RAMANTHAPUR", outerX + outerW/2, curY + 6, { align: "center" });
-  doc.text("HYDERABAD , 500013", outerX + outerW/2, curY + 10, { align: "center" });
-  doc.text(`PH NO:${data.fromPhone || "7674902277, 9182874261"}`, outerX + outerW/2, curY + 14, { align: "center" });
+  doc.text(`Address: ${BUSINESS.addressLines[0]}`, outerX + outerW/2, curY + 6, { align: "center" });
+  doc.text(BUSINESS.addressLines[1], outerX + outerW/2, curY + 10, { align: "center" });
+  doc.text(`PH NO: ${data.fromPhone || ""}`, outerX + outerW/2, curY + 14, { align: "center" });
   curY += 20;
 
   // TAX INVOICE Bar
@@ -81,15 +86,15 @@ export async function generateGSTInvoice(data) {
   setFont("normal", 10.5);
   doc.text("From,", outerX + 3, curY + 5);
   setFont("bold", 11);
-  doc.text("Krupa Enterprices (Bluestar limt )", outerX + 3, curY + 10.5);
+  doc.text(BUSINESS.displayName, outerX + 3, curY + 10.5);
   setFont("normal", 10.5);
-  doc.text(`Phone: ${data.fromPhone || "7674902277, 9182874261."}`, outerX + 3, curY + 17);
+  doc.text(`Phone: ${data.fromPhone || ""}`, outerX + 3, curY + 17);
   doc.setTextColor(128, 0, 128);
-  doc.text(data.fromEmail || "Krupaenterprisess777@gmail.com", outerX + 3, curY + 23);
+  doc.text(data.fromEmail || "", outerX + 3, curY + 23);
   doc.setTextColor(...BLACK);
   doc.text("GSTN NO: ", outerX + 3, curY + 29);
   doc.setTextColor(204, 0, 0);
-  doc.text(data.fromGstn || "36MUHPS6665J1ZK", outerX + 22, curY + 29);
+  doc.text(data.fromGstn || "", outerX + 22, curY + 29);
   doc.setTextColor(...BLACK);
 
   // Right Side List
@@ -144,7 +149,7 @@ export async function generateGSTInvoice(data) {
   doc.text("Description",cols.desc.x + cols.desc.w/2, curY + 6.5, { align: "center" });
   doc.text("QTY",        cols.qty.x + cols.qty.w/2,   curY + 6.5, { align: "center" });
   doc.text("Unit cost",  cols.unit.x + cols.unit.w/2, curY + 6.5, { align: "center" });
-  doc.text("CGST/SGST",  cols.tax.x + cols.tax.w/2,   curY + 6.5, { align: "center" });
+  doc.text(inter ? "IGST" : "CGST/SGST",  cols.tax.x + cols.tax.w/2,   curY + 6.5, { align: "center" });
   doc.text("Total Amt",  cols.total.x + cols.total.w/2, curY + 6.5, { align: "center" });
   hLine(outerX, outerX + outerW, curY + 10, GRID_BORDER, 0.4);
   curY += 10;
@@ -155,8 +160,9 @@ export async function generateGSTInvoice(data) {
   data.items.forEach((item, i) => {
     const lines = doc.splitTextToSize(String(item.description), cols.desc.w - 4);
     const h = Math.max(12, lines.length * 6 + 4);
-    const base = Number(item.qty) * Number(item.unitCost);
-    const tax = base * (Number(item.gstRate) / 100);
+    const line = splitTax(Number(item.qty) * Number(item.unitCost), item.gstRate, inter);
+    const base = line.taxable;
+    const tax = line.gst;
     totalBase += base;
     totalTax += tax;
 
@@ -165,13 +171,16 @@ export async function generateGSTInvoice(data) {
     setFont("normal", 10);
     doc.text(lines, cols.desc.x + 2, curY + 7);
     doc.text(String(item.qty), cols.qty.x + cols.qty.w/2, curY + 7, { align: "center" });
-    doc.text(Number(item.unitCost).toLocaleString('en-IN'), cols.unit.x + cols.unit.w - 2, curY + 7, { align: "right" });
+    doc.text(inr(item.unitCost), cols.unit.x + cols.unit.w - 2, curY + 7, { align: "right" });
     setFont("normal", 8.5); // Smaller to fit amount text
-    const halfTax = (tax / 2).toLocaleString('en-IN', {minimumFractionDigits: 2});
-    doc.text(`SGST: ${halfTax}`, cols.tax.x + cols.tax.w/2, curY + 5, { align: "center" });
-    doc.text(`CGST: ${halfTax}`, cols.tax.x + cols.tax.w/2, curY + 10, { align: "center" });
+    if (inter) {
+      doc.text(`IGST: ${inr(line.igst)}`, cols.tax.x + cols.tax.w/2, curY + 7, { align: "center" });
+    } else {
+      doc.text(`SGST: ${inr(line.sgst)}`, cols.tax.x + cols.tax.w/2, curY + 5, { align: "center" });
+      doc.text(`CGST: ${inr(line.cgst)}`, cols.tax.x + cols.tax.w/2, curY + 10, { align: "center" });
+    }
     setFont("normal", 10.5);
-    doc.text((base + tax).toLocaleString('en-IN', {minimumFractionDigits: 2}), cols.total.x + cols.total.w - 2, curY + 7, { align: "right" });
+    doc.text(inr(line.total), cols.total.x + cols.total.w - 2, curY + 7, { align: "right" });
 
     hLine(outerX, outerX + outerW, curY + h, GRID_LINE, 0.2);
     curY += h;
@@ -190,7 +199,7 @@ export async function generateGSTInvoice(data) {
   setFont("bold", 12);
   doc.text("Total Amount (INR)", outerX + (cols.total.x - outerX) / 2, curY + 8, { align: "center" });
   vLine(cols.total.x, curY, curY + 12, GRID_BORDER, 0.4);
-  doc.text(`Rs. ${totalVal.toLocaleString('en-IN', {minimumFractionDigits: 2})}`, outerX + outerW - 2, curY + 8, { align: "right" });
+  doc.text(`Rs. ${inr(totalVal)}`, outerX + outerW - 2, curY + 8, { align: "right" });
   curY += 12;
   hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
 
@@ -205,9 +214,9 @@ export async function generateGSTInvoice(data) {
   setFont("bold", 11);
   doc.text("Bank Details:", outerX + 2, bankY);
   setFont("normal", 10.5);
-  doc.text(`A/c Name: ${data.bankHolder || "Krupa Enterprises"}`, outerX + 2, bankY + 6);
-  doc.text(`A/c No: ${data.acNo || "770305500037"}`, outerX + 2, bankY + 11);
-  doc.text(`IFSC: ${data.ifsc || "ICIC0007703"}`, outerX + 2, bankY + 16);
+  doc.text(`A/c Name: ${data.bankHolder || BUSINESS.displayName}`, outerX + 2, bankY + 6);
+  doc.text(`A/c No: ${data.acNo || ""}`, outerX + 2, bankY + 11);
+  doc.text(`IFSC: ${data.ifsc || ""}`, outerX + 2, bankY + 16);
 
   if (stampSigUrl) {
     const size = 50;
@@ -217,7 +226,7 @@ export async function generateGSTInvoice(data) {
 
   setFont("bold", 11.5);
   // Moved up from bankY + 35 to bankY + 25
-  doc.text("For KRUPA ENTERPRISES", outerX + outerW - 5, bankY + 25, { align: "right" });
+  doc.text(`For ${BUSINESS.name}`, outerX + outerW - 5, bankY + 25, { align: "right" });
   // Moved up from bankY + 50 to bankY + 40
   doc.text("Authorized Signature", outerX + outerW - 5, bankY + 40, { align: "right" });
 
@@ -225,10 +234,5 @@ export async function generateGSTInvoice(data) {
   doc.setLineWidth(0.6);
   doc.rect(outerX, marginY, outerW, bankY + 45 - marginY);
 
-  if (data.isPreview) {
-    const pdfBlob = doc.output('blob');
-    window.open(URL.createObjectURL(pdfBlob), '_blank');
-  } else {
-    doc.save(`${data.invoiceNo}.pdf`);
-  }
+  return doc;
 }

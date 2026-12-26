@@ -1,4 +1,8 @@
 import { jsPDF } from "jspdf";
+import { BUSINESS } from "../../business";
+import { splitTax, isInterState } from "../../lib/gst";
+
+const inr = n => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function amountToWordsINR(num) {
   const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
@@ -28,6 +32,7 @@ function amountToWordsINR(num) {
 export async function generateWorkOrder(data) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
 
+  const inter = isInterState(data.supply, data.fromGstn, data.customerGstn);
   const pageW = 210;
   const marginX = 10;
   const marginY = 10;
@@ -63,13 +68,13 @@ export async function generateWorkOrder(data) {
   curY += 8;
   setFont("bold", 28);
   doc.setTextColor(...BLUE);
-  doc.text("KRUPA ENTERPRISES", outerX + outerW / 2, curY + 6, { align: "center" });
+  doc.text(BUSINESS.name, outerX + outerW / 2, curY + 6, { align: "center" });
 
   setFont("normal", 9.5);
   doc.setTextColor(...BLACK);
-  doc.text("Adress:3-3-5/56/5/4/1/A, SRI NAGAR COLONY, RAMANTHAPUR", outerX + outerW / 2, curY + 14, { align: "center" });
-  doc.text("HYDERABAD , 500013", outerX + outerW / 2, curY + 18, { align: "center" });
-  doc.text(`PH NO:${data.fromPhone || "7674902277, 9182874261"}`, outerX + outerW / 2, curY + 22, { align: "center" });
+  doc.text(`Address: ${BUSINESS.addressLines[0]}`, outerX + outerW / 2, curY + 14, { align: "center" });
+  doc.text(BUSINESS.addressLines[1], outerX + outerW / 2, curY + 18, { align: "center" });
+  doc.text(`PH NO: ${data.fromPhone || ""}`, outerX + outerW / 2, curY + 22, { align: "center" });
   curY += 28;
 
   // Tax Invoice Bar
@@ -97,20 +102,20 @@ export async function generateWorkOrder(data) {
   setFont("normal", 11);
   doc.text("To,", outerX + 3, curY + 5);
   setFont("bold", 11.5);
-  doc.text(data.customerName || "BLUE STAR LIMITED", outerX + 3, curY + 11);
+  doc.text(data.customerName || "", outerX + 3, curY + 11);
   setFont("normal", 10.5);
   const addrLines = doc.splitTextToSize(data.customerAddress || "", splitX - outerX - 5);
   doc.text(addrLines, outerX + 3, curY + 17);
 
   const rdRows = [
-    ["Work Order No", data.workOrderNo || "3001218419"],
-    ["WO Date", data.woDate || "21.04.2026"],
-    ["Supplier Name", "Krupa Enterprises"],
-    ["Supplier code", "LK01180-00"],
-    ["Invoice No", data.invoiceNo || "KE-BSL-041"],
-    ["Invoice Date", data.date || "21.04.2026"],
-    ["Vendor GSTIN:", "36MUHPS6665J1ZK"],
-    ["PAN No.", "MUHPS6665J"],
+    ["Work Order No", data.workOrderNo],
+    ["WO Date", data.woDate],
+    ["Supplier Name", BUSINESS.displayName],
+    ["Supplier code", BUSINESS.supplierCode],
+    ["Invoice No", data.invoiceNo],
+    ["Invoice Date", data.date],
+    ["Vendor GSTIN:", data.fromGstn],
+    ["PAN No.", String(data.fromGstn || "").slice(2, 12)],
   ];
 
   const internalDivX = rightColX + 35; // Fixed width for labels (35mm)
@@ -164,8 +169,9 @@ export async function generateWorkOrder(data) {
     const rowH = Math.max(50, descLines.length * 7 + 10);
     const midY = curY + (rowH / 2);
 
-    const base = Number(item.qty) * Number(item.unitCost);
-    const tax = base * (Number(item.gstRate) / 100);
+    const line = splitTax(Number(item.qty) * Number(item.unitCost), item.gstRate, inter);
+    const base = line.taxable;
+    const tax = line.gst;
     sumBase += base;
     sumTax += tax;
 
@@ -175,11 +181,15 @@ export async function generateWorkOrder(data) {
     doc.text(descLines, woCols.desc.x + 2, curY + 12);
     doc.text(Number(item.qty).toFixed(3), colsToX(woCols.qty), midY - 2, { align: "center" });
     doc.text(item.uom || "AU", colsToX(woCols.qty), midY + 4, { align: "center" });
-    doc.text(Number(item.unitCost).toLocaleString('en-IN', {minimumFractionDigits: 2}), colsToX(woCols.unit), midY, { align: "center" });
-    doc.text(tax.toLocaleString('en-IN', {minimumFractionDigits: 2}), colsToX(woCols.tax), midY, { align: "center" });
+    doc.text(inr(item.unitCost), colsToX(woCols.unit), midY, { align: "center" });
+    doc.text(inr(tax), colsToX(woCols.tax), midY, { align: "center" });
     setFont("normal", 7.5); // Very small to ensure it stays inside the box
-    doc.text(`SGST : ${(tax/2).toLocaleString('en-IN', {minimumFractionDigits: 2})}`, colsToX(woCols.gst), midY - 3.5, { align: "center" });
-    doc.text(`CGST : ${(tax/2).toLocaleString('en-IN', {minimumFractionDigits: 2})}`, colsToX(woCols.gst), midY + 3.5, { align: "center" });
+    if (inter) {
+      doc.text(`IGST : ${inr(line.igst)}`, colsToX(woCols.gst), midY, { align: "center" });
+    } else {
+      doc.text(`SGST : ${inr(line.sgst)}`, colsToX(woCols.gst), midY - 3.5, { align: "center" });
+      doc.text(`CGST : ${inr(line.cgst)}`, colsToX(woCols.gst), midY + 3.5, { align: "center" });
+    }
 
     hLine(outerX, outerX + outerW, curY + rowH, GRID_LINE, 0.2);
     curY += rowH;
@@ -192,15 +202,15 @@ export async function generateWorkOrder(data) {
   vLine(outerX + outerW, tableStartY, curY, GRID_BORDER, 0.4);
 
   // Totals
-  const sumTotal = sumBase + sumTax;
+  const sumTotal = Math.round((sumBase + sumTax) * 100) / 100;
   const footerX = woCols.qty.x; // Moved left to give more space
   const footerW = outerW - (footerX - outerX);
   const footerDivX = footerX + (footerW * 0.5); // Center the divider in the wider box
 
   const footerRows = [
-    ["Net Amt(INR)", sumBase.toLocaleString('en-IN')],
-    ["Taxes (INR)", sumTax.toLocaleString('en-IN')],
-    ["Total Value(INR)", sumTotal.toLocaleString('en-IN')]
+    ["Net Amt(INR)", inr(sumBase)],
+    ["Taxes (INR)", inr(sumTax)],
+    ["Total Value(INR)", inr(sumTotal)]
   ];
 
   hLine(outerX, outerX + outerW, curY, GRID_BORDER, 0.4);
@@ -237,10 +247,5 @@ export async function generateWorkOrder(data) {
   doc.setLineWidth(0.6);
   doc.rect(outerX, marginY, outerW, curY - marginY);
 
-  if (data.isPreview) {
-    const pdfBlob = doc.output('blob');
-    window.open(URL.createObjectURL(pdfBlob), '_blank');
-  } else {
-    doc.save(`${data.invoiceNo}.pdf`);
-  }
+  return doc;
 }

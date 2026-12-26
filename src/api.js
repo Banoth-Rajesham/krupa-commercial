@@ -9,7 +9,7 @@ export async function apiRequest(path, options) {
   }
 
   if (!response.ok) {
-    throw new Error(data?.error || `Request failed (${response.status}).`);
+    throw Object.assign(new Error(data?.error || `Request failed (${response.status}).`), { status: response.status });
   }
 
   return data;

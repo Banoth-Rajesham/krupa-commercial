@@ -1,0 +1,106 @@
+const fs = require('fs');
+const { Pool, types } = require('pg');
+
+// Postgres returns NUMERIC as text; the website expects numbers.
+types.setTypeParser(types.builtins.NUMERIC, Number);
+
+// Which columns each table accepts from the website, and which one(s) identify a record.
+const TABLES = {
+  history: { key: ['id', 'type'], columns: ['id', 'type', 'date', 'amount', 'customerName', 'data'] },
+  ca_bills: {
+    key: ['id'],
+    columns: ['id', 'type', 'month', 'gstin', 'name', 'invoiceNo', 'date', 'hsn', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue'],
+  },
+  ecom_bills: {
+    key: ['id'],
+    columns: ['id', 'platform', 'beneficiaryName', 'monthOfSupply', 'buyerInvoiceId', 'orderId', 'hsnCode', 'quantity', 'usualPrice', 'rate', 'cgst', 'sgst', 'igst', 'total', 'state'],
+  },
+};
+
+const NUMBERS = new Set(['amount', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue', 'quantity', 'usualPrice', 'total']);
+
+// Row level security is on with no policies: Supabase's public API cannot read these tables, only this server can.
+const SCHEMA = `
+  create table if not exists history (
+    id text not null, type text not null, date text, amount numeric, "customerName" text, data jsonb,
+    "createdAt" timestamptz not null default now(), primary key (id, type)
+  );
+  create table if not exists ca_bills (
+    id text primary key, type text not null, month text, gstin text, name text, "invoiceNo" text, date text, hsn text,
+    rate numeric, "taxableValue" numeric, cgst numeric, sgst numeric, igst numeric, "totalValue" numeric,
+    "createdAt" timestamptz not null default now()
+  );
+  create table if not exists ecom_bills (
+    id text primary key, platform text not null, "beneficiaryName" text, "monthOfSupply" text, "buyerInvoiceId" text,
+    "orderId" text, "hsnCode" text, quantity numeric, "usualPrice" numeric, rate numeric, cgst numeric, sgst numeric,
+    igst numeric, total numeric, state text, "createdAt" timestamptz not null default now()
+  );
+  create table if not exists drafts (key text primary key, data jsonb);
+  alter table history enable row level security;
+  alter table ca_bills enable row level security;
+  alter table ecom_bills enable row level security;
+  alter table drafts enable row level security;
+`;
+
+function sslFor(url) {
+  if (['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return false;
+  // With Supabase's certificate file the server's identity is checked too; without it the connection is only encrypted.
+  const file = process.env.SUPABASE_CA_FILE;
+  return file ? { ca: fs.readFileSync(file, 'utf8') } : { rejectUnauthorized: false };
+}
+
+function createPool(address) {
+  const hosted = Boolean(process.env.VERCEL);
+  // Vercel runs many short-lived copies, so there it uses Supabase's shared (transaction) pooler on port 6543.
+  const url = hosted ? address.replace(/(\.pooler\.supabase\.com):5432/, '$1:6543') : address;
+  const pool = new Pool({
+    connectionString: url,
+    ssl: sslFor(url),
+    max: hosted ? 2 : 5,
+    connectionTimeoutMillis: 20000,
+    // Opening a connection to Supabase takes about a second, so keep them open between requests.
+    idleTimeoutMillis: hosted ? 10 * 1000 : 10 * 60 * 1000,
+    keepAlive: true,
+  });
+  // Without this, an idle connection closed by Supabase would stop the whole server.
+  pool.on('error', err => console.error('Database connection lost:', err.message));
+
+  // Tries once more when the network drops. Safe because every statement this server runs can be repeated.
+  const query = async (...args) => {
+    try {
+      return await pool.query(...args);
+    } catch (err) {
+      const fromPostgres = /^[0-9A-Z]{5}$/.test(err.code || '') && err.severity;
+      if (fromPostgres) throw err;
+      return pool.query(...args);
+    }
+  };
+  return { query };
+}
+
+const toColumn = (name, value) => {
+  if (value === undefined || value === null) return null;
+  if (name === 'data') return JSON.stringify(value);
+  if (!NUMBERS.has(name)) return String(value);
+  if (value === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) throw Object.assign(new Error(`${name} must be a number.`), { status: 400 });
+  return number;
+};
+
+// Creates the record, or updates only the given fields if it exists.
+async function saveRecord(db, table, record) {
+  const { key, columns } = TABLES[table];
+  const names = columns.filter(c => record[c] !== undefined);
+  const values = names.map(c => toColumn(c, record[c]));
+  const quoted = names.map(n => `"${n}"`);
+  const updates = names.filter(n => n !== 'id').map(n => `"${n}" = excluded."${n}"`);
+  const { rows } = await db.query(
+    `insert into ${table} (${quoted.join(', ')}) values (${quoted.map((_, i) => `$${i + 1}`).join(', ')})
+     on conflict (${key.map(k => `"${k}"`).join(', ')}) do update set ${updates.join(', ')} returning *`,
+    values
+  );
+  return rows[0];
+}
+
+module.exports = { SCHEMA, createPool, saveRecord };
