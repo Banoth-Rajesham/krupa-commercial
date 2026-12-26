@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { BUSINESS } from '../business';
-import logo from '../assets/logo.webp';
 import { apiRequest, jsonRequest } from '../api';
 import { Button, Field } from '../components/ui';
+import TreeLogo from '../components/TreeLogo';
 
 export default function Login() {
   const [password, setPassword] = useState('');
@@ -25,7 +24,7 @@ export default function Login() {
   return (
     <main className="login">
       <form className="card" onSubmit={submit}>
-        <img src={logo} alt={BUSINESS.displayName} width="308" height="280" />
+        <TreeLogo full />
         <h1>Sign in</h1>
         <Field label="Password" type="password" autoComplete="current-password" required autoFocus value={password} onChange={e => setPassword(e.target.value)} error={error} />
         <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>

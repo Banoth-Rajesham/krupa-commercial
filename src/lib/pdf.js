@@ -9,13 +9,13 @@ function openPdf(data) {
   return pdfjs.getDocument({ data, worker }).promise;
 }
 
-export async function renderPdf(blob, container, isCancelled, limit = Infinity) {
+export async function renderPdf(blob, container, isCancelled, limit = Infinity, scale = 2) {
   const pdf = await openPdf(await blob.arrayBuffer());
   const pages = [];
   for (let n = 1; n <= Math.min(pdf.numPages, limit) && !isCancelled(); n++) {
     const page = await pdf.getPage(n);
     const canvas = document.createElement('canvas');
-    const viewport = page.getViewport({ scale: 2 });
+    const viewport = page.getViewport({ scale });
     canvas.width = viewport.width;
     canvas.height = viewport.height;
     canvas.setAttribute('role', 'img');
@@ -45,8 +45,8 @@ export async function readPdf(file) {
 }
 
 // Pictures of the first pages, for reading scanned PDFs.
-export async function pdfPictures(file, limit = 3) {
+export async function pdfPictures(file, limit = 3, scale = 2) {
   const holder = document.createElement('div');
-  await renderPdf(file, holder, () => false, limit);
+  await renderPdf(file, holder, () => false, limit, scale);
   return [...holder.children];
 }

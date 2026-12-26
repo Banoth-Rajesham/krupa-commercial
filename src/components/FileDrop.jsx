@@ -3,8 +3,8 @@ import { Upload } from 'lucide-react';
 
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
 
-// A card that takes a PDF or photo by drag and drop, or from the file picker.
-export default function FileDrop({ title, hint, status, onFile, children }) {
+// A card that takes a file by drag and drop, or from the file picker.
+export default function FileDrop({ title, hint, status, onFile, accept = 'application/pdf,image/*', children }) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   const { busy, message, failed } = status;
@@ -45,7 +45,7 @@ export default function FileDrop({ title, hint, status, onFile, children }) {
       {children}
       <label className={`btn btn-secondary ${busy ? 'is-disabled' : ''}`}>
         <Upload size={18} aria-hidden="true" /> {busy ? 'Reading…' : 'Choose a file'}
-        <input type="file" className="sr-only" accept="application/pdf,image/*" disabled={busy} onChange={choose} />
+        <input type="file" className="sr-only" accept={accept} disabled={busy} onChange={choose} />
       </label>
     </section>
   );

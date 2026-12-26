@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -13,9 +13,11 @@ import Editor from './views/Editor';
 import Ledger from './views/Ledger';
 import OnlineSales from './views/OnlineSales';
 import DefectiveTags from './views/DefectiveTags';
+import StoreLetter from './views/StoreLetter';
 import LetterPad from './views/LetterPad';
 import Settings from './views/Settings';
 import Login from './views/Login';
+import TreeLogo from './components/TreeLogo';
 
 const NAV = [
   { key: 'home', label: 'Home', icon: House },
@@ -26,6 +28,7 @@ const NAV = [
   { key: 'online-sales', label: 'Online sales', icon: ShoppingBag },
   { key: 'letter-pad', label: 'Letter pad', icon: Stamp },
   { key: 'defective-tags', label: 'Defective tags', icon: Tag },
+  { key: 'store-letter', label: 'Store letter', icon: PackageCheck, sub: true },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
@@ -270,10 +273,10 @@ export default function App() {
   };
   const nav = (
     <nav aria-label="Main">
-      {NAV.map(({ key, label, icon }) => {
+      {NAV.map(({ key, label, icon, sub }) => {
         const Icon = icon;
         return (
-          <a key={key} href={`#${key}`} aria-current={current === key ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+          <a key={key} className={sub ? 'nav-sub' : undefined} href={`#${key}`} aria-current={current === key ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
             <Icon size={20} aria-hidden="true" /> {label}
           </a>
         );
@@ -283,7 +286,7 @@ export default function App() {
   );
   if (api.status === 'signed-out') return <Login />;
 
-  const brand = <a className="brand" href="#home"><span aria-hidden="true">KE</span>{BUSINESS.displayName}</a>;
+  const brand = <a className="brand" href="#home"><TreeLogo />{BUSINESS.displayName}</a>;
 
   return (
     <div className="shell">
@@ -326,6 +329,7 @@ export default function App() {
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
           {route === 'letter-pad' && <LetterPad />}
           {route === 'defective-tags' && <DefectiveTags />}
+          {route === 'store-letter' && <StoreLetter notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}
         </div>
       </main>

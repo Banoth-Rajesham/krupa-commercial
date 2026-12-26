@@ -36,7 +36,8 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
       ]} />
 
       <div className="home-grid">
-        <div className="home-side">
+        <QuickLinks links={links} loading={loading} onSave={onSaveLink} onDelete={onDeleteLink} notify={notify} />
+
         <section className="card">
           <div className="card-head">
             <h2>Recent documents</h2>
@@ -50,7 +51,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
         <section className="card">
           <div className="card-head"><h2>Needs attention</h2></div>
           {attention.length || keptDrafts.length ? (
-            <ul className="attention attention-wide">
+            <ul className="attention">
               {keptDrafts.map(draft => (
                 <li key={`${draft.invoiceNo}-${draft.editedAt}`} className="kept">
                   <div><strong>{draft.invoiceNo || 'Draft'} is not finished</strong><span>{draft.customerName || 'No customer name yet'}</span></div>
@@ -64,9 +65,6 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
             </ul>
           ) : <Empty title="Nothing to check"><p>Your records for this month look complete.</p></Empty>}
         </section>
-        </div>
-
-        <QuickLinks links={links} loading={loading} onSave={onSaveLink} onDelete={onDeleteLink} notify={notify} />
       </div>
     </>
   );

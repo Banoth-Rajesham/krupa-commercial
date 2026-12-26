@@ -61,11 +61,11 @@ function Login({ link, notify }) {
   return (
     <dl className="link-login">
       {link.username && <div>
-        <dt>User</dt><dd>{link.username}</dd>
+        <span><dt>User</dt><dd>{link.username}</dd></span>
         <button type="button" className="icon-btn" aria-label={`Copy user name for ${link.name}`} onClick={() => copy('User name', link.username)}><Copy size={18} /></button>
       </div>}
       {link.password && <div>
-        <dt>Password</dt><dd>{shown ? link.password : '••••••••'}</dd>
+        <span><dt>Password</dt><dd>{shown ? link.password : '••••••••'}</dd></span>
         <button type="button" className="icon-btn" aria-label={`${shown ? 'Hide' : 'Show'} password for ${link.name}`} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={18} /> : <Eye size={18} />}</button>
         <button type="button" className="icon-btn" aria-label={`Copy password for ${link.name}`} onClick={() => copy('Password', link.password)}><Copy size={18} /></button>
       </div>}
@@ -78,7 +78,7 @@ export default function QuickLinks({ links, loading, onSave, onDelete, notify })
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   return (
-    <section className="card">
+    <section className="card home-links">
       <div className="card-head">
         <h2>Quick links</h2>
         {links && <Button variant="quiet" icon={Plus} onClick={() => setEditing({})}>Add link</Button>}
@@ -93,7 +93,9 @@ export default function QuickLinks({ links, loading, onSave, onDelete, notify })
                 </a>
                 <button type="button" className="icon-btn" aria-label={`Edit ${link.name}`} onClick={() => setEditing(link)}><Pencil size={18} /></button>
               </div>
-              {(link.username || link.password) && <Login link={link} notify={notify} />}
+              {link.username || link.password
+                ? <Login link={link} notify={notify} />
+                : <div className="link-login no-login">No login saved<Button variant="quiet" aria-label={`Add login for ${link.name}`} onClick={() => setEditing(link)}>Add login</Button></div>}
             </li>
           ))}
         </ul>

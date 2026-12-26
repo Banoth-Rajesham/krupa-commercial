@@ -23,11 +23,13 @@ function withoutOpenAction(buffer) {
   return bytes;
 }
 
+export const pdfBlob = pdf => new Blob([withoutOpenAction(pdf.output('arraybuffer'))], { type: 'application/pdf' });
+
 export async function buildPdf(type, doc) {
   const { generateGSTInvoice } = await import('../generators/GSTInvoice');
   const { generateWorkOrder } = await import('../generators/WorkOrder');
   const pdf = await (type === 'WorkOrder' ? generateWorkOrder(doc) : generateGSTInvoice(doc, type === 'Quotation'));
-  return new Blob([withoutOpenAction(pdf.output('arraybuffer'))], { type: 'application/pdf' });
+  return pdfBlob(pdf);
 }
 
 export const pdfName = (type, doc) =>

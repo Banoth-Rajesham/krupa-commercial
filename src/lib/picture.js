@@ -1,6 +1,6 @@
 // Evens out the light. In a photo of paper the page is grey and has shadows, so each part is compared with the paper
 // colour around it. Anything much darker than the paper over a wide area (a table, a desk) becomes white.
-function evenLight(data, width, height) {
+function evenLight(data, width, height, darkest = 0.6) {
   const size = Math.max(8, Math.round(Math.max(width, height) / 120));
   const [cols, rows] = [Math.ceil(width / size), Math.ceil(height / size)];
   const grey = new Uint8Array(width * height);
@@ -36,16 +36,16 @@ function evenLight(data, width, height) {
       const [x0, fx] = [Math.floor(gx), gx % 1];
       const x1 = Math.min(cols - 1, x0 + 1);
       const here = (paper[y0 * cols + x0] * (1 - fx) + paper[y0 * cols + x1] * fx) * (1 - fy) + (paper[y1 * cols + x0] * (1 - fx) + paper[y1 * cols + x1] * fx) * fy;
-      data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = here < level * 0.6 ? 255 : Math.min(255, grey[i] / here * 255);
+      data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = here < level * darkest ? 255 : Math.min(255, grey[i] / here * 255);
     }
   }
 }
 
 // Prepares a photo or scan for reading: the picture is enlarged (text in screenshots is tiny) and table lines are removed,
 // because text inside boxes is otherwise often skipped.
-export async function cleanPicture(source) {
+export async function cleanPicture(source, { longest = 3600, enlarge = 3, keepLines = false } = {}) {
   const image = source instanceof HTMLCanvasElement ? source : await createImageBitmap(source);
-  const scale = Math.min(3, 3600 / Math.max(image.width, image.height));
+  const scale = Math.min(enlarge, longest / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   const width = canvas.width = Math.round(image.width * scale);
   const height = canvas.height = Math.round(image.height * scale);
@@ -57,7 +57,12 @@ export async function cleanPicture(source) {
 
   const picture = context.getImageData(0, 0, width, height);
   const { data } = picture;
-  evenLight(data, width, height);
+  // With the lines kept, a corner of the page in deep shadow must stay readable, so only a very dark table is removed.
+  evenLight(data, width, height, keepLines ? 0.15 : 0.6);
+  if (keepLines) {
+    context.putImageData(picture, 0, 0);
+    return canvas;
+  }
   const dark = new Uint8Array(width * height);
   for (let i = 0; i < dark.length; i++) dark[i] = data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11 < 150 ? 1 : 0;
 
