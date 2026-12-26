@@ -193,6 +193,29 @@ body {
   letter-spacing: 0.03em;
 }
 
+.columns-box {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  margin-bottom: 28px;
+}
+.columns-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+.columns-box .upload-columns-hint { margin-bottom: 12px; }
+.columns-box .col-chip { font-size: 13px; }
+.columns-note { font-size: 12px; color: var(--text-sub); }
+.upload-btn, .sample-btn { min-height: 52px; vertical-align: middle; }
+.sample-btn { margin-left: 8px; padding: 14px 22px; }
+
+.missing-bar {
+  background: rgba(255, 176, 32, 0.1);
+  border: 1px solid rgba(255, 176, 32, 0.5);
+  border-radius: var(--radius);
+  color: #FFCB6B;
+  font-size: 14px;
+  padding: 14px 20px;
+}
+
 /* ======= BUTTONS ======= */
 .btn {
   display: inline-flex;
@@ -675,6 +698,7 @@ body {
   .file-info-text { min-width: 0; overflow-wrap: anywhere; }
   .file-info-bar .btn { flex: none; padding: 10px 14px; }
   .options-group { width: 100%; }
+  .sample-btn { margin: 10px 0 0; }
   .table-header { flex-direction: column; align-items: flex-start; gap: 4px; }
   .generate-bar .btn { width: 100%; justify-content: center; padding: 14px 12px; }
   .toast { left: 16px; right: 16px; bottom: 16px; }

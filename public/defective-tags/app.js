@@ -32,6 +32,12 @@ const COL_MAP = {
   ]
 };
 
+// The columns every sheet should have, with the names shown to the user
+const REQUIRED = {
+  serviceTicket: 'Service Ticket', rmrNo: 'RMR Number', materialCode: 'Material Code',
+  materialDescription: 'Material Description', dealerName: 'Dealer Name', customerName: 'Customer Name'
+};
+
 /* ===================== DOM REFS ===================== */
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
@@ -56,6 +62,8 @@ const generateDetailEl = document.getElementById('generateDetail');
 const canvas = document.getElementById('tagCanvas');
 const ctx = canvas.getContext('2d');
 const toast = document.getElementById('toast');
+const missingBar = document.getElementById('missingBar');
+const sampleBtn = document.getElementById('sampleBtn');
 
 /* ===================== TOAST ===================== */
 let toastTimer;
@@ -63,7 +71,7 @@ function showToast(msg, type = 'info') {
   clearTimeout(toastTimer);
   toast.textContent = msg;
   toast.className = `toast show ${type}`;
-  toastTimer = setTimeout(() => toast.className = 'toast', 3500);
+  toastTimer = setTimeout(() => toast.className = 'toast', type === 'error' ? 9000 : 3500);
 }
 
 /* ===================== DRAG & DROP ===================== */
@@ -79,6 +87,17 @@ dropZone.addEventListener('drop', e => {
   dropZone.classList.remove('drag-over');
   const file = e.dataTransfer.files[0];
   if (file) handleFile(file);
+});
+
+// An empty sheet with the right column names, ready to fill in
+sampleBtn.addEventListener('click', e => {
+  e.stopPropagation(); // the box around it opens the file picker
+  const names = ['Sr No', ...Object.values(REQUIRED), 'Alternate Part No'];
+  const sheet = XLSX.utils.aoa_to_sheet([names]);
+  sheet['!cols'] = names.map(name => ({ wch: Math.max(14, name.length + 6) }));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'RMR');
+  XLSX.writeFile(book, 'Defective-tag-sample.xlsx');
 });
 
 dropZone.addEventListener('click', e => {
@@ -133,6 +152,16 @@ function parseExcel(buffer, file) {
   // Detect column names from first row keys
   const firstRowKeys = Object.keys(rawRows[0]);
   const colMap = resolveColumns(firstRowKeys);
+
+  const missing = Object.keys(REQUIRED).filter(field => !colMap[field]).map(field => REQUIRED[field]);
+  if (!colMap.serviceTicket && !colMap.rmrNo && !colMap.customerName) {
+    showToast('This Excel does not have the right columns. Missing: ' + missing.join(', ') + '.', 'error');
+    return;
+  }
+  missingBar.style.display = missing.length ? 'block' : 'none';
+  missingBar.textContent = missing.length
+    ? `Column not found in your Excel: ${missing.join(', ')}. It will be empty on the tags. Add it in the first row and upload again.`
+    : '';
 
   // Parse all rows
   allRows = rawRows.map((row, i) => {

@@ -68,13 +68,17 @@
         <h2 class="upload-title">Drop your Excel sheet here</h2>
         <p class="upload-desc">Supports <strong>.xlsx</strong> and <strong>.xls</strong> files exported from WPS Office
           or Microsoft Excel</p>
-        <div class="upload-columns-hint">
-          <span class="col-chip">Service Ticket N</span>
-          <span class="col-chip">Material Code</span>
-          <span class="col-chip">Material Description</span>
-          <span class="col-chip">Dealer Name</span>
-          <span class="col-chip">Name</span>
-          <span class="col-chip">RMR N</span>
+        <div class="columns-box">
+          <p class="columns-title">Your Excel must have these columns in the first row</p>
+          <div class="upload-columns-hint">
+            <span class="col-chip">Service Ticket</span>
+            <span class="col-chip">RMR Number</span>
+            <span class="col-chip">Material Code</span>
+            <span class="col-chip">Material Description</span>
+            <span class="col-chip">Dealer Name</span>
+            <span class="col-chip">Customer Name</span>
+          </div>
+          <p class="columns-note">Optional: Sr No, Alternate Part No</p>
         </div>
         <label class="btn btn-primary upload-btn" for="fileInput" id="uploadLabel">
           <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
@@ -84,6 +88,7 @@
           </svg>
           Choose Excel File
         </label>
+        <button type="button" class="btn btn-ghost sample-btn" id="sampleBtn">Download sample Excel</button>
         <input type="file" id="fileInput" accept=".xlsx,.xls" hidden />
       </div>
     </section>
@@ -107,6 +112,9 @@
         </div>
         <button class="btn btn-ghost" id="changeFileBtn">Change File</button>
       </div>
+
+      <!-- Shown when the Excel does not have every column -->
+      <div class="missing-bar" id="missingBar" role="alert" style="display:none"></div>
 
       <!-- Options Bar -->
       <div class="options-bar">
