@@ -11,6 +11,7 @@ const TABLES = {
     key: ['id'],
     columns: ['id', 'type', 'month', 'gstin', 'name', 'invoiceNo', 'date', 'hsn', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue'],
   },
+  links: { key: ['id'], columns: ['id', 'name', 'detail', 'url', 'username', 'password'] },
   ecom_bills: {
     key: ['id'],
     columns: ['id', 'platform', 'beneficiaryName', 'monthOfSupply', 'buyerInvoiceId', 'orderId', 'hsnCode', 'quantity', 'usualPrice', 'rate', 'cgst', 'sgst', 'igst', 'total', 'state'],
@@ -35,10 +36,15 @@ const SCHEMA = `
     "orderId" text, "hsnCode" text, quantity numeric, "usualPrice" numeric, rate numeric, cgst numeric, sgst numeric,
     igst numeric, total numeric, state text, "createdAt" timestamptz not null default now()
   );
+  create table if not exists links (
+    id text primary key, name text not null, detail text, url text not null, username text, password text,
+    "createdAt" timestamptz not null default now()
+  );
   create table if not exists drafts (key text primary key, data jsonb);
   alter table history enable row level security;
   alter table ca_bills enable row level security;
   alter table ecom_bills enable row level security;
+  alter table links enable row level security;
   alter table drafts enable row level security;
 `;
 

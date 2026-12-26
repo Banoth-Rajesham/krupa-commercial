@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Settings as SettingsIcon, Share2, ShoppingBag, X } from 'lucide-react';
+import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -12,6 +12,7 @@ import Documents from './views/Documents';
 import Editor from './views/Editor';
 import Ledger from './views/Ledger';
 import OnlineSales from './views/OnlineSales';
+import DefectiveTags from './views/DefectiveTags';
 import Settings from './views/Settings';
 import Login from './views/Login';
 
@@ -22,6 +23,7 @@ const NAV = [
   { key: 'work-orders', label: 'Work orders', icon: ClipboardList },
   { key: 'ledger', label: 'CA ledger', icon: BookOpenText },
   { key: 'online-sales', label: 'Online sales', icon: ShoppingBag },
+  { key: 'defective-tags', label: 'Defective tags', icon: Tag },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
@@ -55,6 +57,7 @@ export default function App() {
   const [preview, setPreview] = useState(null);
   const [savedDialog, setSavedDialog] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [links, setLinks] = useState(null);
   const [toast, setToast] = useState(null);
   const [keptDrafts, setKeptDrafts] = useState(() => { const saved = readLocal('kept_drafts'); return Array.isArray(saved) ? saved.filter(d => Array.isArray(d?.items)) : []; });
   const docRef = useRef(doc);
@@ -89,6 +92,8 @@ export default function App() {
         const numbers = [...historyData.map(h => h.id), ...billData.filter(b => b.type === 'Sales').map(b => b.invoiceNo)];
         setDoc(d => ({ ...d, invoiceNo: nextInvoiceNo(numbers, d.invoiceNo) }));
       }
+      // Kept in memory only, never in the browser's storage, because links can hold passwords.
+      setLinks(await apiRequest('links').catch(() => null));
       setApi({ status: 'connected', error: '' });
     } catch (error) {
       setApi({ status: error.status === 401 ? 'signed-out' : 'error', error: error.message });
@@ -185,6 +190,7 @@ export default function App() {
     }
   };
   const saveBill = upsert(setCaBills, 'cabills');
+  const saveLink = upsert(setLinks, 'links');
   const saveSale = upsert(setRawSales, 'ecombills');
 
   const ledgerEntry = caBills.find(b => b.type === 'Sales' && b.invoiceNo === doc.invoiceNo);
@@ -309,13 +315,14 @@ export default function App() {
             </div>
           )}
 
-          {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onMakeInvoice={makeInvoice} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} />}
           {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
+          {route === 'defective-tags' && <DefectiveTags />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}
         </div>
       </main>

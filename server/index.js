@@ -84,6 +84,10 @@ app.get('/api/ecombills', list('ecom_bills', 'asc'));
 app.put('/api/ecombills/:id', save('ecom_bills'));
 app.delete('/api/ecombills/:id', remove('ecom_bills'));
 
+app.get('/api/links', list('links', 'asc'));
+app.put('/api/links/:id', save('links'));
+app.delete('/api/links/:id', remove('links'));
+
 app.get('/api/draft', async (req, res) => {
   const { rows } = await pool.query(`select data from drafts where key = 'invoice_draft'`);
   res.json(rows[0]?.data ?? null);

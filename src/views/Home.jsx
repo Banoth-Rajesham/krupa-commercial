@@ -1,9 +1,10 @@
 import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { Button, Empty, PageHeader, Stats } from '../components/ui';
+import QuickLinks from '../components/QuickLinks';
 import DocumentTable from '../components/DocumentTable';
 import { billGst, money, monthOf, todayStr } from '../lib/gst';
 
-export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, onOpen, onDownload, loading }) {
+export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, links, onSaveLink, onDeleteLink, notify, onOpen, onDownload, loading }) {
   const month = monthOf(todayStr());
   const inMonth = caBills.filter(b => b.month === month);
   const sales = inMonth.filter(b => b.type === 'Sales');
@@ -35,6 +36,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
       ]} />
 
       <div className="home-grid">
+        <div className="home-side">
         <section className="card">
           <div className="card-head">
             <h2>Recent documents</h2>
@@ -48,7 +50,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
         <section className="card">
           <div className="card-head"><h2>Needs attention</h2></div>
           {attention.length || keptDrafts.length ? (
-            <ul className="attention">
+            <ul className="attention attention-wide">
               {keptDrafts.map(draft => (
                 <li key={`${draft.invoiceNo}-${draft.editedAt}`} className="kept">
                   <div><strong>{draft.invoiceNo || 'Draft'} is not finished</strong><span>{draft.customerName || 'No customer name yet'}</span></div>
@@ -62,6 +64,9 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
             </ul>
           ) : <Empty title="Nothing to check"><p>Your records for this month look complete.</p></Empty>}
         </section>
+        </div>
+
+        <QuickLinks links={links} loading={loading} onSave={onSaveLink} onDelete={onDeleteLink} notify={notify} />
       </div>
     </>
   );
