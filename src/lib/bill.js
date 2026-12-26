@@ -70,25 +70,88 @@ const isOwn = text => text.toLowerCase().includes(OWN);
 const pickName = text => {
   const name = text.replace(/^[^a-z0-9]+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s*/i, '').replace(/\s*(?:GSTI?N|Address|Mobile|Phone|Date|Email)\b.*$/i, '').replace(/[\s,:;|]+$/, '');
   return name.length >= 3 && name.length <= 80 && (name.match(/[a-z]/gi) || []).length >= 3 && !isOwn(name)
-    && !/^(?:tax invoice|name|and|the|address|ship|shipping|bill|billing|sold|details|invoice|inv|date|dated|gst|gstin|order|work order|supplier|vendor|terms|place|state|phone|mobile|pan|delivery|code|work)\b/i.test(name) && !/@|www\.|https?:/i.test(name) ? name : '';
+    && !/^(?:tax invoice|tax|name|and|the|address|ship|shipping|bill|billing|sold|details|invoice|inv|date|dated|gst|gstin|order|work order|supplier|vendor|terms|place|state|phone|mobile|pan|delivery|code|work)\b/i.test(name) && !/@|www\.|https?:|voice\b|\binv[o0a][il1]ce\b|\border no\b/i.test(name) ? name : '';
 };
 
-function supplierName(rows) {
+// A digit read as a letter, or the other way round, can be put right: the format says which places hold digits and
+// the last character is a check on the rest. Only used when exactly one correction passes that check.
+const AS_DIGIT = { O: '0', D: '0', Q: '0', I: '1', L: '1', T: '7', Z: '2', S: '598', B: '8', G: '69', A: '4' };
+const AS_LETTER = { 0: 'OD', 1: 'I', 2: 'Z', 4: 'A', 5: 'S', 6: 'G', 8: 'B', 9: 'S' };
+function repairGstin(token) {
+  if (!gstinProblem(token)) return token;
+  let options = [''];
+  for (const [i, c] of [...token].entries()) {
+    const digit = i < 2 || (i > 6 && i < 11);
+    const letter = (i > 1 && i < 7) || i === 11;
+    const choices = i === 13 ? (/[Z2]/.test(c) ? 'Z' : '') : digit && /\D/.test(c) ? AS_DIGIT[c] || '' : letter && /\d/.test(c) ? AS_LETTER[c] || '' : c;
+    options = options.flatMap(o => [...choices].map(x => o + x));
+  }
+  const valid = options.filter(o => !gstinProblem(o));
+  return valid.length === 1 ? valid[0] : '';
+}
+
+function lettersApart(a, b) {
+  let row = [...b, ''].map((_, i) => i);
+  for (let i = 1; i <= a.length; i++) row = row.reduce((next, _, j) => [...next, j ? Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i], []);
+  return row[b.length];
+}
+
+// All GSTINs in the text. In a photo our own number is recognised even with a few wrong characters.
+function gstinsIn(text, own, picture) {
+  if (!picture) return (text.toUpperCase().match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/g) || []).filter(g => !gstinProblem(g));
+  return (text.toUpperCase().match(/\b[A-Z\d]{14,16}\b/g) || []).map(g => (own && lettersApart(g, own) <= 3 ? own : g.length === 15 ? repairGstin(g) : '')).filter(Boolean);
+}
+
+// The first line of the address block that ends in the supplier's GSTIN.
+function nameAbove(rows, gstin, own, picture) {
+  let has = c => gstinsIn(c.text, '', picture).includes(gstin);
+  let at = gstin ? rows.findIndex(r => r.some(has)) : -1;
+  if (at < 0 && picture) {
+    // The number itself could not be read, so the first GSTIN label that is not ours marks the block.
+    has = c => /^\W*GSTI/i.test(c.text);
+    at = rows.findIndex(r => r.some(has) && !gstinsIn(r.map(c => c.text).join(' '), own, true).includes(own));
+  }
+  if (at < 0) return '';
+  let last = rows[at].find(has);
+  let name = '';
+  for (const row of rows.slice(0, at).reverse()) {
+    const cell = row.find(c => Math.abs(c.x - last.x) < 1.2 * last.h);
+    if (!cell) continue;
+    if (last.y - cell.y > 2.5 * Math.max(last.h, cell.h) || /\b(?:ack|irn|inv[o0a][il1]ce|bill|buyer|consignee|dated?)\b/i.test(cell.text)) break;
+    if (!LABEL.test(cell.text) && !/\d{3}/.test(cell.text) && pickName(cell.text)) {
+      // The widths of words in photos are not exact, so the second word can end up in a cell of its own.
+      const next = row[row.indexOf(cell) + 1];
+      const joined = picture && next && next.x - cell.end < 2.5 * cell.h && !LABEL.test(next.text) && /^[a-z&. ]+$/i.test(next.text) ? `${cell.text} ${next.text}` : cell.text;
+      name = pickName(joined);
+    }
+    last = cell;
+  }
+  return name;
+}
+
+function supplierName(rows, gstin, own, picture) {
   const sold = valueFor(rows, /\b(?:sold by|seller(?: name)?|supplier(?: name)?|vendor(?: name)?)\s*:?/i, pickName);
   if (sold) return sold;
+  // In a photo the stamp often covers the "for ..." line, so the address block is the better place.
+  const above = nameAbove(rows, gstin, own, picture);
+  if (above && picture) return above;
   for (const row of rows) for (const cell of row) {
     const name = cell.text.match(/^for\s*,?\s+(.+)$/i)?.[1];
     if (name && !/^(?:the|recipient|supplier|any|your|our|all)\b/i.test(name) && pickName(name)) return pickName(name);
   }
-  // Otherwise the name printed first at the top of the page
+  return above;
+}
+
+// Otherwise the name printed first at the top of the page
+function nameOnTop(rows) {
   for (const row of rows.slice(0, 8)) for (const cell of row) {
-    if (!LABEL.test(cell.text) && !/\d{3}/.test(cell.text) && pickName(cell.text)) return pickName(cell.text);
+    if (!LABEL.test(cell.text) && !/\d{3}|^\S*\d\S*$/.test(cell.text) && pickName(cell.text)) return pickName(cell.text);
   }
   return '';
 }
 
 const customerName = rows =>
-  valueFor(rows, /\b(?:(?:to\.?\s*)?customer(?: name)?|bill(?:ed)? to|billing address|buyer(?: name)?(?:\s*\(bill to\))?|sold to|party(?: name)?|trade name|legal name|client(?: name)?)\s*:?/i, pickName)
+  valueFor(rows, /\b(?:(?:to\.?\s*)?customer(?: name)?|bill(?:ed)? to|billing address|buyer(?!'?s)(?: name)?(?:\s*\(bill to\))?|sold to|party(?: name)?|trade name|legal name|client(?: name)?)\s*:?/i, pickName)
   || valueFor(rows, /^to\s*[,:]?$/i, pickName);
 
 // The lines printed straight under the customer's name, up to the next label.
@@ -111,7 +174,7 @@ const amountsIn = (text, whole) => (text.match(whole ? /(?<![\w.,/-])\d[\d,]*(?:
   .map(v => Number(v.replace(/,/g, ''))).filter(v => v > 0 && v < 1e9);
 
 // Taxable + GST must equal the total, and the GST itself must be printed. If not, nothing is returned.
-function readAmounts(rows, itemsTotal) {
+function readAmounts(rows, itemsTotal, picture) {
   const text = rows.map(r => r.map(c => c.text).join('  '));
   const totalRow = line => /\b(?:total|payable|net amount|balance due)\b/i.test(line) && !/sub\s*-?\s*total/i.test(line);
   for (const whole of [false, true]) {
@@ -120,7 +183,13 @@ function readAmounts(rows, itemsTotal) {
     const grand = labelled || all[0];
     if (!grand) continue;
     const near = (a, b, by) => Math.abs(a - b) <= by;
-    for (const total of all.filter(v => near(v, grand, 1))) {
+    // In photos the rupee sign is often read as a digit, so 35,500.00 becomes 235,500.00. The largest amount is then
+    // also tried without its first digit. It still has to equal the taxable value plus the printed GST.
+    const shorter = picture ? Number(String(Math.round(all[0] * 100)).slice(1)) / 100 : 0;
+    const misread = shorter > (all[1] || 0) || near(shorter, all[1] || 0, 1) ? [shorter] : [];
+    // The word Total itself can also be unreadable, so the largest amount gets the same strict check.
+    if (picture && all[0] > grand + 1) misread.push(all[0]);
+    for (const total of [...all.filter(v => near(v, grand, 1)), ...misread]) {
       // Some bills print only the GST and the total, so the taxable value is what is left.
       const taxes = text.filter(line => /\b[CSI]\s?GST/i.test(line)).flatMap(line => amountsIn(line, whole));
       const left = taxes.flatMap(v => [total - 2 * v, total - v]).filter(v => v > 0).map(v => Math.round(v * 100) / 100);
@@ -210,21 +279,28 @@ export function readOrder({ words }) {
 const pickHsn = text => text.match(/(?<![\d.,])(?:\d{8}|\d{6}|\d{4})(?![\d.,])/)?.[0] || '';
 
 // Photos often turn the zero in our own numbers (KE0101) into the letter O.
-const fixZero = no => no.replace(/^KEO(?=\d)/i, 'KE0');
+const fixZero = no => no.replace(/^KE0O(?=\d{3})/i, 'KE0').replace(/^KE(0?)O(?=\d)/i, 'KE$10');
 
-export function readBill({ words, text }, ownGstin, ownFields = {}) {
+// Our own name printed under a "Buyer" or "Bill to" label means that we bought it.
+function weBuy(rows) {
+  const lines = rows.map(r => r.map(c => c.text).join(' ').replace(/[^a-z0-9()]+/gi, ' '));
+  return lines.some((line, i) => /\b(?:buyer(?! ?s\b)|bill(?:ed)? to|sold to)\b/i.test(line) && lines.slice(i, i + 4).some(isOwn));
+}
+
+function readPass({ words, text }, own, ownFields, picture, knownGstin) {
   const rows = toCells(words);
   const flat = rows.map(r => r.map(c => c.text).join(' ')).join('\n');
-  const own = String(ownGstin || '').toUpperCase();
-  const gstins = (`${flat}\n${text}`.toUpperCase().match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/g) || []).filter(g => !gstinProblem(g));
-  const gstin = gstins.find(g => g !== own) || '';
+  const gstins = gstinsIn(`${flat}\n${text}`, own, picture);
+  const gstin = knownGstin || gstins.find(g => g !== own) || '';
   // The seller's GSTIN is normally printed before the buyer's.
   const weSell = ownLetterhead(rows) || (own && new RegExp(`(?:vendor|supplier|seller)\\s*GSTI?N\\s*(?:no\\.?)?\\s*:?\\s*${own}`, 'i').test(flat));
-  const looksLike = weSell ? 'Sales' : !own || !gstins.includes(own) ? '' : gstins[0] === own ? 'Sales' : 'Purchase';
+  // When another GSTIN is printed but could not be read, it is not known who sold.
+  const unread = picture && !gstins.some(g => g !== own) && (flat.match(/GSTI/gi) || []).length > 1;
+  const looksLike = weSell ? 'Sales' : weBuy(rows) ? 'Purchase' : !own || !gstins.includes(own) || unread ? '' : gstins[0] === own ? 'Sales' : 'Purchase';
   const itemsTotal = ownFields.items?.reduce((sum, i) => sum + i.qty * i.unitCost, 0);
   const customer = ownFields.customerName || customerName(rows);
   return {
-    names: { Sales: customer, Purchase: supplierName(rows) },
+    customer, supplier: supplierName(rows, gstin, own, picture), top: nameOnTop(rows),
     address: addressUnder(rows, customer),
     looksLike,
     gstin,
@@ -233,6 +309,22 @@ export function readBill({ words, text }, ownGstin, ownFields = {}) {
     date: valueFor(rows, /\b(?:invoice|inv|bill)\s*(?:date|dt)\b\.?\s*:?/i, pickDate)
       || valueFor(rows, /\bdated?\b\.?\s*:?/i, pickDate) || pickDate(flat),
     hsn: valueFor(rows, /\b(?:HSN|SAC)(?:\s*\/\s*(?:HSN|SAC))?(?:\s*code)?\s*:?/i, pickHsn),
-    ...readAmounts(rows, itemsTotal),
+    amounts: readAmounts(rows, itemsTotal, picture),
+  };
+}
+
+// Photos come with a second reading, which fills in what the first one missed.
+export function readBill(read, ownGstin, ownFields = {}) {
+  const own = String(ownGstin || '').toUpperCase();
+  const picture = Boolean(read.picture);
+  let a = readPass(read, own, ownFields, picture);
+  const b = read.second ? readPass(read.second, own, ownFields, picture, a.gstin) : a;
+  if (!a.gstin && b.gstin) a = readPass(read, own, ownFields, picture, b.gstin);
+  const { amounts } = b.amounts.taxableValue && !a.amounts.taxableValue ? b : a;
+  return {
+    names: { Sales: a.customer || b.customer, Purchase: (b.supplier.startsWith(a.supplier) ? b.supplier : a.supplier) || a.top || b.top },
+    address: a.customer ? a.address : b.address,
+    looksLike: a.looksLike || b.looksLike, gstin: a.gstin, invoiceNo: a.invoiceNo || b.invoiceNo, date: a.date || b.date, hsn: a.hsn || b.hsn,
+    ...amounts,
   };
 }

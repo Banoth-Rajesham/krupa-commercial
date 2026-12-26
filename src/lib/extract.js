@@ -4,28 +4,70 @@ import coreUrl from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url';
 import { cleanPicture } from './picture';
 import { readBill, readOrder } from './bill';
 
-async function readPictures(pictures) {
+// Paper in a photo is never perfectly straight, and the slope differs between the top and the bottom of the page.
+// The slope is measured on the longer lines and taken out, so that words of one row get the same height again.
+function straighten(words, lines) {
+  const long = lines.filter(l => l.w > 6 * l.h && Math.abs(l.slope) < 0.12);
+  if (long.length < 5) return words;
+  const slopeAt = y => {
+    let [sum, weight] = [0, 0];
+    const spread = Math.max(...long.map(l => l.y)) / 12;
+    for (const l of long) { const k = l.w * Math.exp(-(((l.y - y) / spread) ** 2)); sum += k * l.slope; weight += k; }
+    return weight > 1 ? sum / weight : 0;
+  };
+  return words.map(w => ({ ...w, y: w.y - slopeAt(w.y) * (w.x + w.w / 2) }));
+}
+
+async function readOnce(pictures, mode) {
   const { createWorker } = await import('tesseract.js');
   // Everything is loaded from our own site, so reading a photo does not depend on another website.
   const here = path => new URL(path, window.location.origin).href;
   const worker = await createWorker('eng', 1, { workerPath: here(workerUrl), corePath: here(coreUrl), langPath: here('/ocr') });
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: '3' }); // finds the columns by itself
+    await worker.setParameters({ tessedit_pageseg_mode: mode });
     let text = '';
     const words = [];
     for (const [page, picture] of pictures.entries()) {
-      const { data } = await worker.recognize(await cleanPicture(picture), {}, { text: true, blocks: true });
+      const { data } = await worker.recognize(picture, {}, { text: true, blocks: true });
       text += data.text.replace(/\s+/g, ' ') + '\n';
-      for (const block of data.blocks || []) for (const part of block.paragraphs) for (const line of part.lines) for (const word of line.words) {
-        const { x0, y0, x1, y1 } = word.bbox;
-        const h = Math.max(line.bbox.y1 - line.bbox.y0, y1 - y0);
-        if (word.text.trim() && !/^[|_\-—[\]]+$/.test(word.text)) words.push({ text: word.text, x: x0, y: page * 100000 + (y0 + y1) / 2, w: x1 - x0, h });
+      const found = [];
+      const lines = [];
+      for (const block of data.blocks || []) for (const part of block.paragraphs) for (const line of part.lines) {
+        const { x0: from, y0: start, x1: to, y1: end } = line.baseline;
+        const slope = to > from ? (end - start) / (to - from) : 0;
+        const lineHeight = Math.max(1, line.bbox.y1 - line.bbox.y0 - Math.abs(end - start));
+        lines.push({ y: (start + end) / 2, w: to - from, h: lineHeight, slope });
+        for (const word of line.words) {
+          const { x0, y0, x1, y1 } = word.bbox;
+          const h = Math.max(lineHeight, y1 - y0);
+          if (word.text.trim() && !/^[|_\-—[\]]+$/.test(word.text)) found.push({ text: word.text, x: x0, y: (y0 + y1) / 2, w: x1 - x0, h });
+        }
       }
+      words.push(...straighten(found, lines).map(w => ({ ...w, y: w.y + page * 100000 })));
     }
     return { text, words, picture: true };
   } finally {
     await worker.terminate();
   }
+}
+
+function smaller(source) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(source.width * 0.7);
+  canvas.height = Math.round(source.height * 0.7);
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+// The picture is read twice at the same time, because each way misses different things: '3' finds the columns by
+// itself, '11' looks for loose pieces of text. What the first one misses is taken from the second.
+async function readPictures(pictures) {
+  const clean = [];
+  for (const picture of pictures) clean.push(await cleanPicture(picture));
+  const [first, second] = await Promise.all([readOnce(clean, '3'), readOnce(clean.map(smaller), '11')]);
+  return { ...first, second };
 }
 
 // Gives { text, words }. Photos and scanned PDFs are read as pictures.
