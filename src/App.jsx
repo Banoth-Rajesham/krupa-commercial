@@ -330,7 +330,7 @@ export default function App() {
           {route === 'letter-pad' && <LetterPad />}
           {route === 'defective-tags' && <DefectiveTags />}
           {route === 'store-letter' && <StoreLetter notify={notify} />}
-          {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}
+          {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
         </div>
       </main>
 

@@ -1,11 +1,13 @@
+import GstStatus from '../components/GstStatus';
 import { Field, PageHeader } from '../components/ui';
 import { gstinProblem } from '../lib/gst';
 
-export default function Settings({ doc, onChange }) {
+export default function Settings({ doc, onChange, notify }) {
   const bind = field => ({ value: doc[field] ?? '', onChange: e => onChange({ [field]: e.target.value }) });
   return (
     <div className="narrow">
       <PageHeader title="Settings" description="Printed on the current draft and every new invoice. Changes are kept as you type." />
+      <GstStatus gstin={doc.fromGstn || ''} valid={Boolean(doc.fromGstn) && !gstinProblem(doc.fromGstn)} notify={notify} />
       <section className="card">
         <h2>Business details</h2>
         <div className="fields">

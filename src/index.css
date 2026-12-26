@@ -139,6 +139,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .tabs button[aria-pressed=true] { background: var(--primary); color: #fff; }
 .tag { display: inline-block; padding: 4px 8px; border-radius: 6px; font: 600 13px/1.2 Inter, system-ui, sans-serif; vertical-align: middle; white-space: nowrap; }
 .tag-draft { background: var(--accent); color: var(--ink); }
+.tag-bad { background: var(--danger); color: #fff; }
+.gst-tag { padding: 8px 16px; font-size: 16px; }
+.gst-steps { display: grid; gap: 16px; margin-top: 16px; padding-left: 20px; }
+.gst-steps p { margin-bottom: 8px; }
 .tag-saved { background: var(--success-tint); color: var(--success); }
 
 /* ---- Data ---- */

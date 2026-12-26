@@ -100,6 +100,23 @@ app.post('/api/draft', async (req, res) => {
   res.json({ message: 'Draft saved' });
 });
 
+// The last GST status someone looked up and saved on the Settings page
+app.get('/api/gst-status', async (req, res) => {
+  const { rows } = await pool.query(`select data from drafts where key = 'gst_status'`);
+  res.json(rows[0]?.data ?? null);
+});
+app.put('/api/gst-status', async (req, res) => {
+  const { gstin, status, checked } = req.body ?? {};
+  if (!/^[0-9A-Z]{15}$/.test(gstin) || !['Active', 'Suspended', 'Cancelled'].includes(status) || !/^\d{2}-\d{2}-\d{4}$/.test(checked)) {
+    return res.status(400).json({ error: 'The GST status is not complete.' });
+  }
+  const { rows } = await pool.query(
+    `insert into drafts (key, data) values ('gst_status', $1) on conflict (key) do update set data = excluded.data returning data`,
+    [JSON.stringify({ gstin, status, checked })]
+  );
+  res.json(rows[0].data);
+});
+
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   console.error(`${req.method} ${req.path} failed:`, err.message);
