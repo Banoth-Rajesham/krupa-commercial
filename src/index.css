@@ -151,6 +151,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .home-grid .card-head .btn { margin-block: -10px; margin-right: -12px; }
 .home-grid .table-wrap { margin-bottom: -16px; }
 .home-grid tbody tr:last-child td { border-bottom: 0; }
+.letters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 24px; }
+.letter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; align-items: start; }
+.letter img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.letter > div { display: grid; gap: 12px; }
 .links { list-style: none; padding: 0; display: grid; gap: 8px; }
 .links > li { border: 1px solid var(--line); border-radius: 8px; }
 .link-head { display: flex; align-items: center; padding-right: 4px; }

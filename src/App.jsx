@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -13,6 +13,7 @@ import Editor from './views/Editor';
 import Ledger from './views/Ledger';
 import OnlineSales from './views/OnlineSales';
 import DefectiveTags from './views/DefectiveTags';
+import LetterPad from './views/LetterPad';
 import Settings from './views/Settings';
 import Login from './views/Login';
 
@@ -23,6 +24,7 @@ const NAV = [
   { key: 'work-orders', label: 'Work orders', icon: ClipboardList },
   { key: 'ledger', label: 'CA ledger', icon: BookOpenText },
   { key: 'online-sales', label: 'Online sales', icon: ShoppingBag },
+  { key: 'letter-pad', label: 'Letter pad', icon: Stamp },
   { key: 'defective-tags', label: 'Defective tags', icon: Tag },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
@@ -322,6 +324,7 @@ export default function App() {
           {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
+          {route === 'letter-pad' && <LetterPad />}
           {route === 'defective-tags' && <DefectiveTags />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} />}
         </div>
