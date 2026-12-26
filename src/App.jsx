@@ -5,6 +5,7 @@ import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
 import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
+import { useTimer } from './lib/timer';
 import { Button, Confirm, Modal } from './components/ui';
 import PdfPreview from './components/PdfPreview';
 import Home from './views/Home';
@@ -69,6 +70,8 @@ export default function App() {
   const menuButton = useRef(null);
 
   const notify = useCallback((text, tone = 'info') => setToast({ text, tone, key: Date.now() }), []);
+  const timerDone = useCallback(minutes => notify(`Time is up. Your ${minutes} minute timer has finished.`), [notify]);
+  const timer = useTimer(timerDone);
   useEffect(() => { docRef.current = doc; }, [doc]);
 
   useEffect(() => {
@@ -320,7 +323,7 @@ export default function App() {
             </div>
           )}
 
-          {route === 'home' && <Home history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'home' && <Home timer={timer} history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onMakeInvoice={makeInvoice} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} />}

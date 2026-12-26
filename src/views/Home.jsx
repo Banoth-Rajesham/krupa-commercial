@@ -1,10 +1,12 @@
 import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { Button, Empty, PageHeader, Stats } from '../components/ui';
 import QuickLinks from '../components/QuickLinks';
+import Calendar from '../components/Calendar';
+import ClockTimer from '../components/ClockTimer';
 import DocumentTable from '../components/DocumentTable';
 import { billGst, money, monthOf, todayStr } from '../lib/gst';
 
-export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, links, onSaveLink, onDeleteLink, notify, onOpen, onDownload, loading }) {
+export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, links, onSaveLink, onDeleteLink, notify, onOpen, onDownload, loading, timer }) {
   const month = monthOf(todayStr());
   const inMonth = caBills.filter(b => b.month === month);
   const sales = inMonth.filter(b => b.type === 'Sales');
@@ -36,8 +38,6 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
       ]} />
 
       <div className="home-grid">
-        <QuickLinks links={links} loading={loading} onSave={onSaveLink} onDelete={onDeleteLink} notify={notify} />
-
         <section className="card">
           <div className="card-head">
             <h2>Recent documents</h2>
@@ -47,6 +47,8 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
             ? <DocumentTable records={history.slice(0, 5)} onOpen={onOpen} onDownload={onDownload} showType />
             : <Empty title={loading ? 'Loading your documents…' : 'No invoices yet'}>{!loading && <p>Create your first one and it will appear here.</p>}</Empty>}
         </section>
+
+        <Calendar history={history} />
 
         <section className="card">
           <div className="card-head"><h2>Needs attention</h2></div>
@@ -65,6 +67,10 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
             </ul>
           ) : <Empty title="Nothing to check"><p>Your records for this month look complete.</p></Empty>}
         </section>
+
+        <ClockTimer timer={timer} />
+
+        <QuickLinks links={links} loading={loading} onSave={onSaveLink} onDelete={onDeleteLink} notify={notify} />
       </div>
     </>
   );
