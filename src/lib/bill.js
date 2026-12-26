@@ -279,7 +279,7 @@ export function readOrder({ words }) {
 const pickHsn = text => text.match(/(?<![\d.,])(?:\d{8}|\d{6}|\d{4})(?![\d.,])/)?.[0] || '';
 
 // Photos often turn the zero in our own numbers (KE0101) into the letter O.
-const fixZero = no => no.replace(/^KE0O(?=\d{3})/i, 'KE0').replace(/^KE(0?)O(?=\d)/i, 'KE$10');
+const fixZero = no => no.replace(/^KE0O(?=\d{3})/i, 'KE0').replace(/^KE(0?)O(?=\d)/i, 'KE$10').replace(/^KE0(0\d{3})$/i, 'KE$1');
 
 // Our own name printed under a "Buyer" or "Bill to" label means that we bought it.
 function weBuy(rows) {
