@@ -111,6 +111,9 @@ app.put('/api/technicians/:id', staff.saveTechnician);
 app.put('/api/technicians/:id/outside', staff.allowOutside);
 app.delete('/api/technicians/:id', staff.removeTechnician);
 app.put('/api/office', staff.saveOffice);
+app.put('/api/attendance/rules', staff.saveRules);
+app.put('/api/holidays/:day', staff.saveHoliday);
+app.delete('/api/holidays/:day', staff.removeHoliday);
 
 app.get('/api/stamp', (req, res) => {
   res.type('png').send(fs.readFileSync(path.join(__dirname, 'private', 'stamp_sig.png')));

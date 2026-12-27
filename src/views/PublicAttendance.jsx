@@ -97,6 +97,7 @@ export default function PublicAttendance() {
       const found = await post('open');
       setPerson(found);
       if (found.checkedInAt) { setStep({ name: 'done', at: found.checkedInAt }); return; }
+      if (found.closed) { setStep({ name: 'closed', text: found.closed }); return; }
       if (!found.hasFace) { setStep({ name: 'closed', text: 'Your face photo is not added yet. Tell the office.' }); return; }
       setStep({ name: 'ready' });
     } catch (error) {

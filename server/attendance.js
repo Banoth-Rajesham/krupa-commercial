@@ -5,6 +5,7 @@ const DEFAULT_RADIUS = 10; // metres
 const WORST_ACCURACY = 50; // a phone reading less exact than this says too little about where the phone is
 const SAME_FACE = 0.47; // difference between two faces. In tests the same person stayed below 0.43 and others above 0.53
 const PHOTO_DAYS = 60;
+const DEFAULT_RULES = { closes: '16:00', sundayOff: false };
 
 const ATTENDANCE_SCHEMA = `
   create table if not exists technicians (
@@ -16,12 +17,19 @@ const ATTENDANCE_SCHEMA = `
     lat numeric, lng numeric, accuracy numeric, distance numeric, outside boolean not null default false, photo text,
     unique ("technicianId", day)
   );
+  create table if not exists holidays (day text primary key, name text not null);
+  alter table holidays enable row level security;
   alter table technicians enable row level security;
   alter table attendance enable row level security;
 `;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const clock = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+const isClosed = rules => clock() >= rules.closes;
+const isSunday = day => new Date(`${day}T00:00:00Z`).getUTCDay() === 0;
+const isDay = day => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day));
+const spoken = time => { const [h, m] = time.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`; };
 const isFace = face => Array.isArray(face) && face.length === 128 && face.every(Number.isFinite);
 const isPlace = ({ lat, lng }) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 const faceDistance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
@@ -34,12 +42,15 @@ function metresBetween(a, b) {
 
 function attendance(getDb) {
   const query = async (...args) => (await getDb().query(...args)).rows;
-  const getOffice = async () => (await query(`select data from drafts where key = 'office'`))[0]?.data ?? null;
+  const setting = async key => (await query('select data from drafts where key = $1', [key]))[0]?.data ?? null;
+  const getOffice = () => setting('office');
+  const getRules = async () => ({ ...DEFAULT_RULES, ...await setting('attendance_rules') });
 
   // Everything about the technician comes in one question, because each trip to the database takes time.
   async function findTechnician(req) {
     const [technician] = await query(
-      `select t.*, a.at as "checkedInAt", (select data from drafts where key = 'office') as office
+      `select t.*, a.at as "checkedInAt", (select data from drafts where key = 'office') as office,
+         (select data from drafts where key = 'attendance_rules') as rules, (select name from holidays where day = $2) as holiday
        from technicians t left join attendance a on a."technicianId" = t.id and a.day = $2 where t.token = $1`,
       [String(req.body?.token ?? ''), today()]
     );
@@ -47,8 +58,19 @@ function attendance(getDb) {
     return technician;
   }
 
+  // Why nobody can check in now, or nothing when attendance is open.
+  function closedReason(technician) {
+    const rules = { ...DEFAULT_RULES, ...technician.rules };
+    const holiday = technician.holiday || (rules.sundayOff && isSunday(today()) ? 'Sunday' : '');
+    if (holiday) return `Today is a holiday (${holiday}). No attendance is needed.`;
+    if (isClosed(rules)) return `Attendance closed at ${spoken(rules.closes)}. You are marked absent for today. Tell the office if this is wrong.`;
+    return '';
+  }
+
   // Refuses anyone who is not at the office, unless the office allowed this technician to check in elsewhere today.
   function checkPlace(technician, { lat, lng, accuracy }) {
+    const closed = closedReason(technician);
+    if (closed) throw fail(403, closed);
     if (!isPlace({ lat, lng }) || !(accuracy >= 0)) throw fail(400, 'Your location could not be read. Turn on Location and try again.');
     const { office } = technician;
     const outside = technician.outsideOn === today();
@@ -62,7 +84,7 @@ function attendance(getDb) {
 
   const open = async (req, res) => {
     const technician = await findTechnician(req);
-    res.json({ name: technician.name, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face) });
+    res.json({ name: technician.name, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face), closed: closedReason(technician) });
   };
 
   const place = async (req, res) => {
@@ -91,11 +113,14 @@ function attendance(getDb) {
   };
 
   // ---- Below: only for the signed-in office ----
-  const TECHNICIAN = `id, name, token, face is not null as "hasFace", "outsideOn"`;
+  const TECHNICIAN = `id, name, token, face is not null as "hasFace", "outsideOn",
+    to_char("createdAt" at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as since`;
 
   const team = async (req, res) => {
-    const [office, technicians] = await Promise.all([getOffice(), query(`select ${TECHNICIAN} from technicians order by name, id`)]);
-    res.json({ today: today(), office, technicians });
+    const [office, rules, holidays, technicians] = await Promise.all([
+      getOffice(), getRules(), query('select day, name from holidays order by day desc'), query(`select ${TECHNICIAN} from technicians order by name, id`),
+    ]);
+    res.json({ today: today(), closed: isClosed(rules), office, rules, holidays, technicians });
   };
 
   const saveTechnician = async (req, res) => {
@@ -132,6 +157,26 @@ function attendance(getDb) {
     res.json(saved.data);
   };
 
+  const saveRules = async (req, res) => {
+    const { closes, sundayOff } = req.body ?? {};
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(closes)) throw fail(400, 'Choose the closing time.');
+    const rules = { closes, sundayOff: Boolean(sundayOff) };
+    await query(`insert into drafts (key, data) values ('attendance_rules', $1) on conflict (key) do update set data = excluded.data`, [JSON.stringify(rules)]);
+    res.json({ rules, closed: isClosed(rules) });
+  };
+
+  const saveHoliday = async (req, res) => {
+    const name = String(req.body?.name ?? '').trim().slice(0, 60);
+    if (!isDay(req.params.day) || !name) throw fail(400, 'Choose the date and write the name of the holiday.');
+    const [saved] = await query('insert into holidays (day, name) values ($1, $2) on conflict (day) do update set name = excluded.name returning day, name', [req.params.day, name]);
+    res.json(saved);
+  };
+
+  const removeHoliday = async (req, res) => {
+    await query('delete from holidays where day = $1', [req.params.day]);
+    res.json({ message: 'Deleted successfully' });
+  };
+
   const month = async (req, res) => {
     if (!/^\d{4}-\d{2}$/.test(req.query.month)) throw fail(400, 'Choose a month.');
     res.json(await query(
@@ -146,7 +191,7 @@ function attendance(getDb) {
     res.type('jpeg').send(Buffer.from(found.photo.split(',')[1], 'base64'));
   };
 
-  return { open, place, checkIn, team, saveTechnician, allowOutside, removeTechnician, saveOffice, month, photo };
+  return { open, place, checkIn, team, saveTechnician, allowOutside, removeTechnician, saveOffice, saveRules, saveHoliday, removeHoliday, month, photo };
 }
 
 module.exports = { ATTENDANCE_SCHEMA, attendance };

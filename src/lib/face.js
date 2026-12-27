@@ -7,13 +7,11 @@ export function loadFaceReader() {
   loading ??= (async () => {
     const api = await import('@vladmandic/face-api');
     const nets = [api.nets.tinyFaceDetector, api.nets.faceLandmark68Net, api.nets.faceRecognitionNet];
-    const loaded = Promise.all(nets.map(net => net.loadFromUri('/face')));
-    loaded.catch(() => {}); // reported by the await below
     // WebAssembly is ready in about 2 seconds. The graphics chip needed 9, and does not work on every phone.
     api.tf.setWasmPaths('/face/');
     if (!(await api.tf.setBackend('wasm').catch(() => false))) await api.tf.setBackend('cpu');
     await api.tf.ready();
-    await loaded;
+    await Promise.all(nets.map(net => net.loadFromUri('/face'))); // only after the engine is ready, or it fails
     // The first use of each part is slow, so it is done here on an empty picture, before the camera opens.
     const empty = document.createElement('canvas');
     empty.width = empty.height = 160;

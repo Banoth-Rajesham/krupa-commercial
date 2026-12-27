@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Copy, Eye, FileSpreadsheet, LocateFixed, MapPin, MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiRequest, jsonRequest } from '../api';
 import { BUSINESS } from '../business';
-import { Button, Confirm, Empty, Field, Modal, PageHeader, Tabs } from '../components/ui';
+import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
+import { holidayName, monthRegister, statusOf } from '../lib/attendance';
 import { faceFromFile } from '../lib/face';
 import { attendanceSheet, excelFile, saveFile } from '../lib/files';
+import { fromIso } from '../lib/gst';
 import { findPlace, showTime } from '../lib/place';
 
-const TABS = [['days', 'Attendance'], ['team', 'Technicians'], ['office', 'Office location']];
+const TABS = [['days', 'Day'], ['month', 'Month'], ['holidays', 'Holidays'], ['team', 'Technicians'], ['office', 'Office']];
+const BOX = { present: ['P', 'Present'], absent: ['A', 'Absent'], holiday: ['H', 'Holiday'], waiting: ['', 'Not yet'], none: ['', ''] };
 const linkFor = technician => `${window.location.origin}/attendance.html#${technician.token}`;
 const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const mapLink = ({ lat, lng }) => `https://www.google.com/maps?q=${lat},${lng}`;
@@ -91,6 +94,45 @@ function Office({ office, onSave, notify }) {
   );
 }
 
+function Rules({ rules, onSave }) {
+  const [closes, setCloses] = useState(rules.closes);
+  const [sundayOff, setSundayOff] = useState(rules.sundayOff);
+  return (
+    <section className="card">
+      <h2>Closing time</h2>
+      <form className="fields" onSubmit={e => { e.preventDefault(); onSave({ closes, sundayOff }); }}>
+        <Field label="Attendance closes at" type="time" required value={closes} onChange={e => setCloses(e.target.value)} hint="After this, the link is closed and anyone who has not checked in is absent" />
+        <label className="check wide"><input type="checkbox" checked={sundayOff} onChange={e => setSundayOff(e.target.checked)} />Every Sunday is a holiday</label>
+        <div className="wide actions"><Button variant="primary" type="submit">Save closing time</Button></div>
+      </form>
+    </section>
+  );
+}
+
+function Holidays({ holidays, today, onSave, onDelete }) {
+  const [day, setDay] = useState(today);
+  const [name, setName] = useState('');
+  const submit = async e => { e.preventDefault(); if (await onSave(day, name.trim())) setName(''); };
+  return (
+    <section className="card">
+      <h2>Holidays</h2>
+      <form className="fields" onSubmit={submit}>
+        <Field label="Date" type="date" required value={day} onChange={e => setDay(e.target.value)} />
+        <Field label="Holiday name" required maxLength="60" pattern=".*\S.*" placeholder="Diwali" value={name} onChange={e => setName(e.target.value)} />
+        <div className="wide actions"><Button variant="primary" icon={Plus} type="submit">Add holiday</Button></div>
+      </form>
+      {holidays.length > 0 && (
+        <ul className="holidays">
+          {holidays.map(h => (
+            <li key={h.day}><span><strong>{h.name}</strong><span className="sub">{fromIso(h.day)}</span></span>
+              <button type="button" className="icon-btn danger" aria-label={`Remove ${h.name}`} onClick={() => onDelete(h)}><Trash2 size={18} /></button></li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function Attendance({ notify }) {
   const [tab, setTab] = useState('days');
   const [team, setTeam] = useState(null);
@@ -120,8 +162,8 @@ export default function Attendance({ notify }) {
     const get = async () => {
       if (document.hidden) return;
       try {
-        const rows = await apiRequest(`attendance?month=${month}`);
-        if (current) { setRecords(rows); setProblem(''); }
+        const [rows, data] = await Promise.all([apiRequest(`attendance?month=${month}`), apiRequest('attendance/team')]);
+        if (current) { setRecords(rows); setTeam(data); setProblem(''); }
       } catch (error) { if (current) setProblem(error.message); }
     };
     get();
@@ -141,6 +183,20 @@ export default function Attendance({ notify }) {
     setTeam(t => ({ ...t, technicians: t.technicians.filter(x => x.id !== technician.id) }));
   }, 'Technician deleted.');
   const saveOffice = body => attempt(async () => { const office = await apiRequest('office', jsonRequest('PUT', body)); setTeam(t => ({ ...t, office })); }, 'Office location saved.');
+  const saveRules = body => attempt(async () => { const saved = await apiRequest('attendance/rules', jsonRequest('PUT', body)); setTeam(t => ({ ...t, ...saved })); }, 'Closing time saved.');
+  const saveHoliday = async (date, name) => {
+    let done = false;
+    await attempt(async () => {
+      const saved = await apiRequest(`holidays/${date}`, jsonRequest('PUT', { name }));
+      setTeam(t => ({ ...t, holidays: [...t.holidays.filter(h => h.day !== saved.day), saved].sort((a, b) => b.day.localeCompare(a.day)) }));
+      done = true;
+    }, 'Holiday saved.');
+    return done;
+  };
+  const removeHoliday = holiday => attempt(async () => {
+    await apiRequest(`holidays/${holiday.day}`, { method: 'DELETE' });
+    setTeam(t => ({ ...t, holidays: t.holidays.filter(h => h.day !== holiday.day) }));
+  }, 'Holiday removed.');
   const copy = technician => navigator.clipboard.writeText(linkFor(technician)).then(() => notify('Link copied.'), () => notify('The link was not copied.', 'error'));
   const whatsapp = technician => `https://wa.me/?text=${encodeURIComponent(`Hello ${technician.name}, this is your own attendance link for ${BUSINESS.displayName}. Open it at the office every day to check in:\n${linkFor(technician)}`)}`;
 
@@ -148,14 +204,20 @@ export default function Attendance({ notify }) {
   const ofMonth = records.filter(r => r.day.startsWith(month));
   const ofDay = ofMonth.filter(r => r.day === day);
   const people = team ? [...team.technicians, ...ofMonth.filter((r, i) => !team.technicians.some(t => t.id === r.technicianId) && ofMonth.findIndex(x => x.technicianId === r.technicianId) === i).map(r => ({ id: r.technicianId, name: r.name, left: true }))] : [];
-  const shown = people.map(p => ({ ...p, record: ofDay.find(r => r.technicianId === p.id) })).filter(p => p.record || !p.left);
+  const shown = people.map(p => {
+    const record = ofDay.find(r => r.technicianId === p.id);
+    return { ...p, record, status: statusOf(p, day, record, team) };
+  }).filter(p => p.record || !p.left);
+  const count = status => shown.filter(p => p.status === status).length;
+  const holiday = team && day && holidayName(day, team);
+  const register = team && month ? monthRegister(people, ofMonth, month, team) : [];
 
-  const exportExcel = () => attempt(() => saveFile(excelFile(attendanceSheet(people, ofMonth, month, showTime)), `Attendance-${month}.xls`));
+  const exportExcel = () => attempt(() => saveFile(excelFile(attendanceSheet(register, showTime)), `Attendance-${month}.xls`));
 
   return (
     <>
       <PageHeader title="Attendance" description="Technicians check in with their face at the office">
-        <Button variant="primary" icon={FileSpreadsheet} onClick={exportExcel} disabled={!ofMonth.length}>Export month</Button>
+        <Button variant="primary" icon={FileSpreadsheet} onClick={exportExcel} disabled={!register.length}>Export month</Button>
       </PageHeader>
       {problem && <p className="banner" role="alert">{problem}</p>}
       {team && !team.office && tab !== 'office' && (
@@ -163,10 +225,11 @@ export default function Attendance({ notify }) {
       )}
       <div><Tabs label="Attendance pages" options={TABS} value={tab} onChange={setTab} /></div>
 
+      {team && tab === 'days' && <Stats items={[['Present', count('present')], ['Absent', count('absent')], ['Not yet', count('waiting')], ['Technicians', shown.length]]} />}
       {team && tab === 'days' && (
         <section className="card">
           <div className="toolbar">
-            <h2>{`${ofDay.length} checked in`}</h2>
+            <h2>{holiday ? `Holiday: ${holiday}` : fromIso(day)}</h2>
             <input className="day-pick" type="date" aria-label="Day" max={team.today} value={day} onChange={e => e.target.value && setDay(e.target.value)} />
           </div>
           {shown.length ? (
@@ -174,10 +237,10 @@ export default function Attendance({ notify }) {
               <table className="stack">
                 <thead><tr><th>Technician</th><th>Check-in</th><th>Place</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
-                  {shown.map(({ id, name, record }) => (
+                  {shown.map(({ id, name, record, status }) => (
                     <tr key={id}>
                       <td className="wide"><strong>{name}</strong></td>
-                      <td data-label="Check-in">{record ? <span className="tag tag-saved">{showTime(record.at)}</span> : <span className="tag tag-draft">Not checked in</span>}</td>
+                      <td data-label="Check-in">{record ? <span className="tag tag-saved">{showTime(record.at)}</span> : status === 'absent' ? <span className="tag tag-bad">Absent</span> : status === 'waiting' ? <span className="tag tag-draft">Not yet</span> : status === 'holiday' ? 'Holiday' : '-'}</td>
                       <td data-label="Place">{!record ? '-' : record.outside ? 'Outside office' : 'Office'}{record && record.distance !== null && <span className="sub">{`${Math.round(record.distance).toLocaleString('en-IN')} m from office`}</span>}</td>
                       <td className="row-actions">{record && <Button icon={Eye} onClick={() => setViewing(record)}>View</Button>}</td>
                     </tr>
@@ -188,6 +251,28 @@ export default function Attendance({ notify }) {
           ) : <Empty title="No technicians yet"><p>Add your technicians in the Technicians tab.</p></Empty>}
         </section>
       )}
+
+      {team && tab === 'month' && (
+        <section className="card">
+          <div className="toolbar">
+            <h2>Month</h2>
+            <input className="day-pick" type="month" aria-label="Month" max={team.today.slice(0, 7)} value={month} onChange={e => e.target.value && setDay(e.target.value === team.today.slice(0, 7) ? team.today : `${e.target.value}-01`)} />
+          </div>
+          {register.length ? register.map(({ person, days, present, absent, holidays }) => (
+            <div className="register" key={person.id}>
+              <p><strong>{person.name}</strong><span className="muted">{`${present} present, ${absent} absent, ${holidays} holiday`}</span></p>
+              <ol>
+                {days.map(d => {
+                  const [letter, word] = BOX[d.status];
+                  return <li key={d.day} className={`is-${d.status}`} title={word && `${fromIso(d.day)}: ${word}${d.record ? ` ${showTime(d.record.at)}` : ''}`}><small>{Number(d.day.slice(8))}</small><b aria-hidden="true">{letter}</b><span className="sr-only">{word}</span></li>;
+                })}
+              </ol>
+            </div>
+          )) : <Empty title="No technicians yet"><p>Add your technicians in the Technicians tab.</p></Empty>}
+        </section>
+      )}
+
+      {team && tab === 'holidays' && <Holidays holidays={team.holidays} today={team.today} onSave={saveHoliday} onDelete={removeHoliday} />}
 
       {team && tab === 'team' && (
         <section className="card">
@@ -216,7 +301,7 @@ export default function Attendance({ notify }) {
         </section>
       )}
 
-      {team && tab === 'office' && <Office office={team.office} onSave={saveOffice} notify={notify} />}
+      {team && tab === 'office' && <Fragment><Office office={team.office} onSave={saveOffice} notify={notify} /><Rules rules={team.rules} onSave={saveRules} /></Fragment>}
 
       {panel && <TechnicianPanel technician={panel.technician} onSave={saveTechnician} onClose={() => setPanel(null)} />}
       {deleting && <Confirm danger title={`Delete ${deleting.name}?`} action="Delete technician" message="Their link will stop working and their face will be removed. Their past attendance stays." onConfirm={() => removeTechnician(deleting)} onClose={() => setDeleting(null)} />}
