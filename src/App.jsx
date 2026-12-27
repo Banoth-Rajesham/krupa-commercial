@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { BadgeIndianRupee, BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
+import { RATE_CARDS } from './lib/rates';
 import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
 import { useTimer } from './lib/timer';
@@ -14,6 +15,7 @@ import Editor from './views/Editor';
 import Ledger from './views/Ledger';
 import OnlineSales from './views/OnlineSales';
 import DefectiveTags from './views/DefectiveTags';
+import RateCard from './views/RateCard';
 import StoreLetter from './views/StoreLetter';
 import LetterPad from './views/LetterPad';
 import Settings from './views/Settings';
@@ -30,6 +32,8 @@ const NAV = [
   { key: 'letter-pad', label: 'Letter pad', icon: Stamp },
   { key: 'defective-tags', label: 'Defective tags', icon: Tag },
   { key: 'store-letter', label: 'Store letter', icon: PackageCheck, sub: true },
+  { key: 'rate-card', label: 'Rate card', icon: BadgeIndianRupee },
+  ...RATE_CARDS.map(card => ({ key: card.route, label: card.title, icon: card.icon, sub: true })),
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
@@ -64,6 +68,7 @@ export default function App() {
   const [savedDialog, setSavedDialog] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [links, setLinks] = useState(null);
+  const [rates, setRates] = useState(null);
   const [toast, setToast] = useState(null);
   const [keptDrafts, setKeptDrafts] = useState(() => { const saved = readLocal('kept_drafts'); return Array.isArray(saved) ? saved.filter(d => Array.isArray(d?.items)) : []; });
   const docRef = useRef(doc);
@@ -88,10 +93,11 @@ export default function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [historyData, billData, salesData, draft] = await Promise.all(['history', 'cabills', 'ecombills', 'draft'].map(p => apiRequest(p)));
+      const [historyData, billData, salesData, draft, rateData] = await Promise.all(['history', 'cabills', 'ecombills', 'draft', 'rates'].map(p => apiRequest(p)));
       setHistory(historyData);
       setCaBills(billData);
       setRawSales(salesData);
+      setRates(rateData);
       const local = docRef.current;
       if (Array.isArray(draft?.items)) {
         // Keep whichever copy was edited last, so work done offline is not lost.
@@ -199,6 +205,7 @@ export default function App() {
   };
   const saveBill = upsert(setCaBills, 'cabills');
   const saveLink = upsert(setLinks, 'links');
+  const saveRate = upsert(setRates, 'rates');
   const saveSale = upsert(setRawSales, 'ecombills');
 
   const ledgerEntry = caBills.find(b => b.type === 'Sales' && b.invoiceNo === doc.invoiceNo);
@@ -266,6 +273,7 @@ export default function App() {
   };
 
   const current = editorType ? DOC_TYPES[editorType].list : route;
+  const rateCard = RATE_CARDS.find(card => card.route === route);
   const drawerHidden = !menuOpen;
   const closeMenu = () => { setMenuOpen(false); menuButton.current?.focus(); };
   const status = editorType && isSaved(editorType) ? { text: 'Saved', tone: 'saved' } : { text: 'Not saved yet', tone: 'draft' };
@@ -333,6 +341,7 @@ export default function App() {
           {route === 'letter-pad' && <LetterPad />}
           {route === 'defective-tags' && <DefectiveTags />}
           {route === 'store-letter' && <StoreLetter notify={notify} />}
+          {(route === 'rate-card' || rateCard) && <RateCard key={route} card={rateCard} rates={rates} onSave={saveRate} onDelete={remove(setRates, 'rates')} notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
         </div>
       </main>

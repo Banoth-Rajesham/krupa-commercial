@@ -62,6 +62,11 @@ app.use('/api', async (req, res, next) => {
 
 app.post('/api/login', login(() => pool));
 app.post('/api/logout', logout);
+// The rate card is the one thing technicians can read without signing in. Changing it needs the sign-in below.
+app.get('/api/rates', async (req, res) => {
+  const { rows } = await pool.query('select id, card, name, city from rates order by "createdAt", id');
+  res.json(rows);
+});
 app.use('/api', requireLogin); // everything below needs a signed-in user
 
 const list = (table, order) => async (req, res) => {
@@ -90,6 +95,9 @@ app.delete('/api/ecombills/:id', remove('ecom_bills'));
 app.get('/api/links', list('links', 'asc'));
 app.put('/api/links/:id', save('links'));
 app.delete('/api/links/:id', remove('links'));
+
+app.put('/api/rates/:id', save('rates'));
+app.delete('/api/rates/:id', remove('rates'));
 
 app.get('/api/stamp', (req, res) => {
   res.type('png').send(fs.readFileSync(path.join(__dirname, 'private', 'stamp_sig.png')));

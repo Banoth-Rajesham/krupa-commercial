@@ -285,6 +285,15 @@ tbody tr:last-child td { border-bottom: 0; }
 .letter-form .actions { margin-bottom: 8px; }
 .letter-live { max-height: 760px; }
 
+/* ---- Rate card ---- */
+.rate-lists { display: grid; gap: 24px; }
+.rate-list { padding-bottom: 8px; }
+.rate-list td { height: 48px; }
+.share-link { margin-bottom: 16px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.rates-page { min-height: calc(var(--vh) * 100); }
+.rates-page .container { max-width: 800px; }
+.rates-page .brand { padding: 0; }
+
 /* ---- Messages ---- */
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; background: var(--danger-tint); border: 1px solid var(--danger); border-radius: var(--radius); color: var(--danger); }
 .banner > div { flex: 1 1 280px; }
@@ -371,6 +380,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .stack thead { display: none; }
   .stack, .stack tbody { display: block; }
   .stack tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  .rates tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stack tr:last-child { border-bottom: 0; }
   .stack td, .stack td:first-child, .stack td:last-child { height: auto; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--muted); }

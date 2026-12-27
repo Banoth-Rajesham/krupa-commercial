@@ -13,13 +13,34 @@ const TABLES = {
     columns: ['id', 'type', 'month', 'gstin', 'name', 'invoiceNo', 'date', 'hsn', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue'],
   },
   links: { key: ['id'], columns: ['id', 'name', 'detail', 'url', 'username', 'password'] },
+  rates: { key: ['id'], columns: ['id', 'card', 'name', 'city'] },
   ecom_bills: {
     key: ['id'],
     columns: ['id', 'platform', 'beneficiaryName', 'monthOfSupply', 'buyerInvoiceId', 'orderId', 'hsnCode', 'quantity', 'usualPrice', 'rate', 'cgst', 'sgst', 'igst', 'total', 'state'],
   },
 };
 
-const NUMBERS = new Set(['amount', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue', 'quantity', 'usualPrice', 'total']);
+const NUMBERS = new Set(['amount', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue', 'quantity', 'usualPrice', 'total', 'city']);
+
+// Blue Star's printed room AC charges for the city. Used once, to fill the rate card when its table is first made.
+const FIRST_AC_RATES = [
+  ['Site Inspection', 400],
+  ['Installation / Re-installation - Window AC / Portable AC', 650],
+  ['Dismantling charges - Window AC / Portable AC', 475],
+  ['Installation / Re-installation - Split AC (Fixed Speed / Inverter)', 1500],
+  ['Dismantling charges - Split AC / Inverter AC', 750],
+  ['Installation / Re-installation - Cassette AC / Vertical (Tower) AC / Floor Standing AC', 3000],
+  ['Dismantling of Cassette AC / Vertical (Tower) AC / Floor Standing AC', 950],
+  ['Additional Copper Piping provided by customer per RMT (labour only)', 200],
+  ['Nitrogen Flushing / Nitrogen Pressure Testing of already installed Copper Piping', 600],
+  ['Additional Copper Pipe with insulation per RMT', 950],
+  ['Additional Drain Pipe (PVC) 1" Insulated Wire Mesh per RMT', 105],
+  ['4 Core Wire 1.5 sq. mm Interconnecting Cable IDU - ODU per RMT', 150],
+  ['3 Core Wire 2.5 sq. mm for power supply per RMT', 125],
+  ['Supply and installation of ODU Stand', 845],
+  ['Installation of ODU Stand (labour only)', 300],
+];
+const firstRates = FIRST_AC_RATES.map(([name, city], i) => `('ac-${String(i + 1).padStart(2, '0')}', 'ac', '${name}', ${city})`).join(',\n        ');
 
 // Row level security is on with no policies: Supabase's public API cannot read these tables, only this server can.
 const SCHEMA = `
@@ -41,11 +62,22 @@ const SCHEMA = `
     id text primary key, name text not null, detail text, url text not null, username text, password text,
     "createdAt" timestamptz not null default now()
   );
+  do $$ begin
+    if to_regclass('rates') is null then
+      create table rates (
+        id text primary key, card text not null, name text not null, city numeric,
+        "createdAt" timestamptz not null default now()
+      );
+      insert into rates (id, card, name, city) values
+        ${firstRates};
+    end if;
+  end $$;
   create table if not exists drafts (key text primary key, data jsonb);
   alter table history enable row level security;
   alter table ca_bills enable row level security;
   alter table ecom_bills enable row level security;
   alter table links enable row level security;
+  alter table rates enable row level security;
   alter table drafts enable row level security;
 `;
 
