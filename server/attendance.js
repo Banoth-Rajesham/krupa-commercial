@@ -36,17 +36,21 @@ function attendance(getDb) {
   const query = async (...args) => (await getDb().query(...args)).rows;
   const getOffice = async () => (await query(`select data from drafts where key = 'office'`))[0]?.data ?? null;
 
+  // Everything about the technician comes in one question, because each trip to the database takes time.
   async function findTechnician(req) {
-    const [technician] = await query('select * from technicians where token = $1', [String(req.body?.token ?? '')]);
+    const [technician] = await query(
+      `select t.*, a.at as "checkedInAt", (select data from drafts where key = 'office') as office
+       from technicians t left join attendance a on a."technicianId" = t.id and a.day = $2 where t.token = $1`,
+      [String(req.body?.token ?? ''), today()]
+    );
     if (!technician) throw fail(404, 'This link is not correct. Ask the office for your link.');
-    const [done] = await query('select at from attendance where "technicianId" = $1 and day = $2', [technician.id, today()]);
-    return { technician, done };
+    return technician;
   }
 
   // Refuses anyone who is not at the office, unless the office allowed this technician to check in elsewhere today.
-  async function checkPlace(technician, { lat, lng, accuracy }) {
+  function checkPlace(technician, { lat, lng, accuracy }) {
     if (!isPlace({ lat, lng }) || !(accuracy >= 0)) throw fail(400, 'Your location could not be read. Turn on Location and try again.');
-    const office = await getOffice();
+    const { office } = technician;
     const outside = technician.outsideOn === today();
     const distance = office ? metresBetween(office, { lat, lng }) : null;
     if (outside) return { distance, outside: !office || distance > office.radius };
@@ -57,31 +61,32 @@ function attendance(getDb) {
   }
 
   const open = async (req, res) => {
-    const { technician, done } = await findTechnician(req);
-    res.json({ name: technician.name, checkedInAt: done?.at ?? null, hasFace: Boolean(technician.face) });
+    const technician = await findTechnician(req);
+    res.json({ name: technician.name, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face) });
   };
 
   const place = async (req, res) => {
-    const { technician } = await findTechnician(req);
-    await checkPlace(technician, req.body);
+    checkPlace(await findTechnician(req), req.body);
     res.json({ ok: true });
   };
 
   const checkIn = async (req, res) => {
-    const { technician, done } = await findTechnician(req);
-    if (done) return res.json({ checkedInAt: done.at });
+    const technician = await findTechnician(req);
+    if (technician.checkedInAt) return res.json({ checkedInAt: technician.checkedInAt });
     const { lat, lng, accuracy, face, photo } = req.body;
-    const { distance, outside } = await checkPlace(technician, req.body);
+    const { distance, outside } = checkPlace(technician, req.body);
     if (!technician.face) throw fail(409, 'Your face photo is not added yet. Tell the office.');
     if (!isFace(face) || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,300000}$/.test(photo)) throw fail(400, 'The photo could not be read. Try again.');
-    if (faceDistance(technician.face, face) > SAME_FACE) throw fail(403, `This face does not match ${technician.name}. Face the light, remove your cap or mask and try again.`);
-    await query(
-      `insert into attendance (id, "technicianId", name, day, lat, lng, accuracy, distance, outside, photo)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict ("technicianId", day) do nothing`,
-      [crypto.randomUUID(), technician.id, technician.name, today(), lat, lng, accuracy, distance, outside, photo]
-    );
-    await query(`update attendance set photo = null where photo is not null and at < now() - interval '${PHOTO_DAYS} days'`);
-    const [saved] = await query('select at from attendance where "technicianId" = $1 and day = $2', [technician.id, today()]);
+    if (faceDistance(technician.face, face) > SAME_FACE) throw fail(422, `This face does not match ${technician.name}. Face the light, remove your cap or mask and try again.`);
+    const [[saved]] = await Promise.all([
+      query(
+        `insert into attendance (id, "technicianId", name, day, lat, lng, accuracy, distance, outside, photo)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         on conflict ("technicianId", day) do update set day = excluded.day returning at`, // a second try keeps the first time
+        [crypto.randomUUID(), technician.id, technician.name, today(), lat, lng, accuracy, distance, outside, photo]
+      ),
+      query(`update attendance set photo = null where photo is not null and at < now() - interval '${PHOTO_DAYS} days'`),
+    ]);
     return res.json({ checkedInAt: saved.at });
   };
 

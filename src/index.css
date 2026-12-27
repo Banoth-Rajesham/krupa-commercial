@@ -298,7 +298,15 @@ tbody tr:last-child td { border-bottom: 0; }
 .toolbar .day-pick { width: auto; }
 .check-in { display: grid; justify-items: center; gap: 16px; text-align: center; }
 .check-in p > svg { vertical-align: middle; }
-.face-video { width: min(100%, 360px); aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius); background: var(--ink); transform: scaleX(-1); }
+.face-circle { position: relative; width: min(100%, 280px); aspect-ratio: 1; border-radius: 50%; border: 8px solid var(--line); background: var(--ink); transition: border-color .2s, box-shadow .2s; }
+.face-circle video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; transform: scaleX(-1); }
+.face-circle svg { position: absolute; right: 0; bottom: 0; padding: 4px; border-radius: 50%; background: #fff; color: #1fa35c; }
+.face-circle.is-found { border-color: #e0a526; }
+.face-circle.is-right { border-color: #1fa35c; box-shadow: 0 0 0 6px var(--success-tint); }
+.face-circle.is-wrong { border-color: var(--danger); }
+.face-hint { min-height: 72px; font-weight: 600; }
+.is-right + .face-hint { color: var(--success); }
+.is-wrong + .face-hint { color: var(--danger); }
 .checked-in { display: grid; justify-items: center; gap: 8px; }
 .checked-in svg { color: var(--success); }
 .checked-in strong { font: 700 20px/1.35 var(--head); }

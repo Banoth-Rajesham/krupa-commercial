@@ -9,19 +9,16 @@ export function loadFaceReader() {
     const nets = [api.nets.tinyFaceDetector, api.nets.faceLandmark68Net, api.nets.faceRecognitionNet];
     const loaded = Promise.all(nets.map(net => net.loadFromUri('/face')));
     loaded.catch(() => {}); // reported by the await below
-    const useProcessor = async () => { await api.tf.setBackend('cpu'); await api.tf.ready(); };
-    if (!(await api.tf.setBackend('webgl').catch(() => false))) await useProcessor();
+    // WebAssembly is ready in about 2 seconds. The graphics chip needed 9, and does not work on every phone.
+    api.tf.setWasmPaths('/face/');
+    if (!(await api.tf.setBackend('wasm').catch(() => false))) await api.tf.setBackend('cpu');
+    await api.tf.ready();
     await loaded;
-    // The graphics chip is faster, but on some phones it cannot run this. A trial on an empty picture finds out.
-    try {
-      const empty = document.createElement('canvas');
-      empty.width = empty.height = 160;
-      empty.getContext('2d').fillRect(0, 0, 160, 160);
-      for (const net of nets) api.tf.dispose(await net.forward(empty, CAMERA_SIZE));
-    } catch (error) {
-      console.warn('Face reader uses the processor:', error.message);
-      await useProcessor();
-    }
+    // The first use of each part is slow, so it is done here on an empty picture, before the camera opens.
+    const empty = document.createElement('canvas');
+    empty.width = empty.height = 160;
+    empty.getContext('2d').fillRect(0, 0, 160, 160);
+    for (const net of nets) api.tf.dispose(await net.forward(empty, CAMERA_SIZE));
     return api;
   })().catch(error => {
     console.error('Face reader failed:', error);
