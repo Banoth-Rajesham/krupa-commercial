@@ -294,6 +294,16 @@ tbody tr:last-child td { border-bottom: 0; }
 .rates-page .container { max-width: 800px; }
 .rates-page .brand { padding: 0; }
 
+/* ---- Attendance ---- */
+.toolbar .day-pick { width: auto; }
+.check-in { display: grid; justify-items: center; gap: 16px; text-align: center; }
+.check-in p > svg { vertical-align: middle; }
+.face-video { width: min(100%, 360px); aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius); background: var(--ink); transform: scaleX(-1); }
+.checked-in { display: grid; justify-items: center; gap: 8px; }
+.checked-in svg { color: var(--success); }
+.checked-in strong { font: 700 20px/1.35 var(--head); }
+.check-photo { display: block; width: 100%; max-height: 480px; object-fit: contain; border-radius: 8px; }
+
 /* ---- Messages ---- */
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; background: var(--danger-tint); border: 1px solid var(--danger); border-radius: var(--radius); color: var(--danger); }
 .banner > div { flex: 1 1 280px; }

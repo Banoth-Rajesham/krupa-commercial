@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeIndianRupee, BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { BadgeIndianRupee, BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScanFace, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -15,6 +15,7 @@ import Editor from './views/Editor';
 import Ledger from './views/Ledger';
 import OnlineSales from './views/OnlineSales';
 import DefectiveTags from './views/DefectiveTags';
+import Attendance from './views/Attendance';
 import RateCard from './views/RateCard';
 import StoreLetter from './views/StoreLetter';
 import LetterPad from './views/LetterPad';
@@ -34,6 +35,7 @@ const NAV = [
   { key: 'store-letter', label: 'Store letter', icon: PackageCheck, sub: true },
   { key: 'rate-card', label: 'Rate card', icon: BadgeIndianRupee },
   ...RATE_CARDS.map(card => ({ key: card.route, label: card.title, icon: card.icon, sub: true })),
+  { key: 'attendance', label: 'Attendance', icon: ScanFace },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
@@ -342,6 +344,7 @@ export default function App() {
           {route === 'defective-tags' && <DefectiveTags />}
           {route === 'store-letter' && <StoreLetter notify={notify} />}
           {(route === 'rate-card' || rateCard) && <RateCard key={route} card={rateCard} rates={rates} onSave={saveRate} onDelete={remove(setRates, 'rates')} notify={notify} />}
+          {route === 'attendance' && <Attendance notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
         </div>
       </main>

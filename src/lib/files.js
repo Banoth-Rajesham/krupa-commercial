@@ -65,3 +65,15 @@ export function onlineSalesSheet(bills, showDate) {
     [b.beneficiaryName, showDate(b.monthOfSupply), b.buyerInvoiceId, b.orderId, b.hsnCode, b.quantity, b.state, b.rate],
     [b.usualPrice, b.cgst, b.sgst, b.igst])).join(''));
 }
+
+// One row for each technician and one column for each day, with the check-in time in the cell.
+export function attendanceSheet(people, records, month, showTime) {
+  const [year, number] = month.split('-').map(Number);
+  const days = Array.from({ length: new Date(year, number, 0).getDate() }, (_, i) => String(i + 1).padStart(2, '0'));
+  const rows = people.map(p => {
+    const own = records.filter(r => r.technicianId === p.id);
+    const cells = days.map(d => { const r = own.find(x => x.day === `${month}-${d}`); return r ? `${showTime(r.at)}${r.outside ? ' (outside)' : ''}` : ''; });
+    return row([p.name, own.length, ...cells]);
+  });
+  return sheet(row(['Technician', 'Days present', ...days.map(d => `${d}-${month.split('-').reverse().join('-')}`)], 'head') + rows.join(''));
+}

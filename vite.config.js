@@ -7,8 +7,8 @@ import { contentPolicy } from './vite-security.js'
 export default defineConfig({
   plugins: [react(), contentPolicy()],
   build: {
-    // rates.html is the technicians' page. It is separate, so phones do not load the whole billing app.
-    rolldownOptions: { input: ['index.html', 'rates.html'] },
+    // The technicians' pages are separate, so phones do not load the whole billing app.
+    rolldownOptions: { input: ['index.html', 'rates.html', 'attendance.html'] },
   },
   worker: { format: 'es' },
   resolve: {

@@ -4,6 +4,7 @@ const express = require('express');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const { SCHEMA, createPool, saveRecord } = require('./db');
 const { LOGIN_SCHEMA, requireSetup, requireLogin, login, logout } = require('./auth');
+const { ATTENDANCE_SCHEMA, attendance } = require('./attendance');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -26,7 +27,7 @@ function connect() {
   ready ??= (async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is missing from server/.env.');
     pool ??= createPool(DATABASE_URL);
-    await pool.query(SCHEMA + LOGIN_SCHEMA);
+    await pool.query(SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA);
     console.log('Supabase connected.');
   })().catch(err => { ready = null; throw err; });
   return ready;
@@ -62,11 +63,15 @@ app.use('/api', async (req, res, next) => {
 
 app.post('/api/login', login(() => pool));
 app.post('/api/logout', logout);
-// The rate card is the one thing technicians can read without signing in. Changing it needs the sign-in below.
+// Technicians use these without signing in: they read the rate card, and check in with the secret code in their own link.
 app.get('/api/rates', async (req, res) => {
   const { rows } = await pool.query('select id, card, name, city from rates order by "createdAt", id');
   res.json(rows);
 });
+const staff = attendance(() => pool);
+app.post('/api/attendance/open', staff.open);
+app.post('/api/attendance/place', staff.place);
+app.post('/api/attendance/check-in', staff.checkIn);
 app.use('/api', requireLogin); // everything below needs a signed-in user
 
 const list = (table, order) => async (req, res) => {
@@ -98,6 +103,14 @@ app.delete('/api/links/:id', remove('links'));
 
 app.put('/api/rates/:id', save('rates'));
 app.delete('/api/rates/:id', remove('rates'));
+
+app.get('/api/attendance/team', staff.team);
+app.get('/api/attendance', staff.month);
+app.get('/api/attendance/:id/photo', staff.photo);
+app.put('/api/technicians/:id', staff.saveTechnician);
+app.put('/api/technicians/:id/outside', staff.allowOutside);
+app.delete('/api/technicians/:id', staff.removeTechnician);
+app.put('/api/office', staff.saveOffice);
 
 app.get('/api/stamp', (req, res) => {
   res.type('png').send(fs.readFileSync(path.join(__dirname, 'private', 'stamp_sig.png')));
