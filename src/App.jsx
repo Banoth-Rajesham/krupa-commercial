@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeIndianRupee, BookOpenText, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScanFace, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { BadgeIndianRupee, BookOpenText, ChevronDown, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScanFace, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -38,6 +38,12 @@ const NAV = [
   { key: 'attendance', label: 'Attendance', icon: ScanFace },
   { key: 'business', label: 'Settings', icon: SettingsIcon },
 ];
+// Each "sub" item belongs to the nearest main item above it.
+const MENU = NAV.reduce((menu, item) => {
+  if (item.sub) menu.at(-1).subs.push(item);
+  else menu.push({ ...item, subs: [] });
+  return menu;
+}, []);
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
 const readRoute = () => {
   const name = window.location.hash.slice(1);
@@ -57,6 +63,7 @@ function writeLocal(key, value) {
 export default function App() {
   const [route, setRoute] = useState(readRoute);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenus, setOpenMenus] = useState(() => readLocal('open_menus') || {});
   const [history, setHistory] = useState([]);
   const [caBills, setCaBills] = useState([]);
   const [rawSales, setRawSales] = useState(() => { const saved = readLocal('ecom_bills'); return Array.isArray(saved) ? saved : []; });
@@ -119,6 +126,7 @@ export default function App() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the requests finish
   useEffect(() => { loadAll(); }, [loadAll]);
   useEffect(() => { writeLocal('ecom_bills', rawSales); }, [rawSales]);
+  useEffect(() => { writeLocal('open_menus', openMenus); }, [openMenus]);
   useEffect(() => { writeLocal('kept_drafts', keptDrafts); }, [keptDrafts]);
 
   useEffect(() => {
@@ -284,14 +292,29 @@ export default function App() {
     await apiRequest('logout', { method: 'POST' }).catch(() => {});
     window.location.reload();
   };
+  // A closed menu shows its own name as selected when the open page is inside it.
+  const navLink = ({ key, label, icon, sub }, selected = false, onOpen) => {
+    const Icon = icon;
+    return (
+      <a key={key} className={sub ? 'nav-sub' : undefined} href={`#${key}`} aria-current={current === key ? 'page' : selected || undefined} onClick={() => { onOpen?.(); setMenuOpen(false); }}>
+        <Icon size={20} aria-hidden="true" /> {label}
+      </a>
+    );
+  };
   const nav = (
     <nav aria-label="Main">
-      {NAV.map(({ key, label, icon, sub }) => {
-        const Icon = icon;
+      {MENU.map(({ subs, ...item }) => {
+        if (!subs.length) return navLink(item);
+        const inside = subs.some(s => s.key === current);
+        const open = openMenus[item.key] ?? (inside || current === item.key);
         return (
-          <a key={key} className={sub ? 'nav-sub' : undefined} href={`#${key}`} aria-current={current === key ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
-            <Icon size={20} aria-hidden="true" /> {label}
-          </a>
+          <div className="nav-group" key={item.key}>
+            <div className="nav-parent">
+              {navLink(item, inside && !open, () => setOpenMenus(m => ({ ...m, [item.key]: true })))}
+              <button type="button" className="nav-toggle" aria-expanded={open} aria-label={`${item.label} options`} onClick={() => setOpenMenus(m => ({ ...m, [item.key]: !open }))}><ChevronDown size={18} aria-hidden="true" /></button>
+            </div>
+            {open && subs.map(s => navLink(s))}
+          </div>
         );
       })}
       {import.meta.env.PROD && <button type="button" onClick={signOut}><LogOut size={20} aria-hidden="true" /> Sign out</button>}
