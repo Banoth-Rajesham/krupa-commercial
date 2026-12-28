@@ -17,7 +17,7 @@ export default function PublicRates() {
     const load = async () => {
       if (document.hidden) return;
       try {
-        setRates(await apiRequest('rates'));
+        setRates(await apiRequest('rates?view=public'));
         setFailed(false);
       } catch {
         setFailed(true);

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
-const { SCHEMA, createPool, saveRecord } = require('./db');
+const { SCHEMA, createPool, prepareTables, saveRecord } = require('./db');
 const { LOGIN_SCHEMA, requireSetup, requireLogin, login, logout } = require('./auth');
 const { ATTENDANCE_SCHEMA, attendance } = require('./attendance');
 
@@ -27,7 +27,7 @@ function connect() {
   ready ??= (async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is missing from server/.env.');
     pool ??= createPool(DATABASE_URL);
-    await pool.query(SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA);
+    await prepareTables(pool, SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA);
     console.log('Supabase connected.');
   })().catch(err => { ready = null; throw err; });
   return ready;
@@ -66,6 +66,8 @@ app.post('/api/logout', logout);
 // Technicians use these without signing in: they read the rate card, and check in with the secret code in their own link.
 app.get('/api/rates', async (req, res) => {
   const { rows } = await pool.query('select id, card, name, city from rates order by "createdAt", id');
+  // Vercel answers the technicians' page from its own copy for 30 seconds, so many visitors do not reach the database.
+  if (req.query.view === 'public') res.set('Cache-Control', 'public, max-age=0, s-maxage=30');
   res.json(rows);
 });
 const staff = attendance(() => pool);

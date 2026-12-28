@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Pool, types } = require('pg');
@@ -81,6 +82,17 @@ const SCHEMA = `
   alter table drafts enable row level security;
 `;
 
+// Making the tables locks them, so it is done only when they have changed, not each time a new copy of the server starts.
+// Sent as one query, so Postgres keeps all of it or none of it. The lock makes copies that start together wait for each other.
+async function prepareTables(db, schema) {
+  const version = crypto.createHash('sha256').update(schema).digest('hex');
+  const current = await db.query(`select data from drafts where key = 'schema_version'`)
+    .then(({ rows }) => rows[0]?.data === version, err => { if (err.code === '42P01') return false; throw err; }); // 42P01: no table yet
+  if (current) return;
+  await db.query(`select pg_advisory_xact_lock(5173); ${schema}
+    insert into drafts (key, data) values ('schema_version', '"${version}"') on conflict (key) do update set data = excluded.data`);
+}
+
 function sslFor(url) {
   if (['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return false;
   // Supabase's public certificate proves that this really is Supabase, so nobody in between can read the password or data.
@@ -94,7 +106,7 @@ function createPool(address) {
   const pool = new Pool({
     connectionString: url,
     ssl: sslFor(url),
-    max: hosted ? 2 : 5,
+    max: 5,
     connectionTimeoutMillis: 20000,
     // Opening a connection to Supabase takes about a second, so keep them open between requests.
     idleTimeoutMillis: hosted ? 10 * 1000 : 10 * 60 * 1000,
@@ -141,4 +153,4 @@ async function saveRecord(db, table, record) {
   return rows[0];
 }
 
-module.exports = { SCHEMA, createPool, saveRecord };
+module.exports = { SCHEMA, createPool, prepareTables, saveRecord };
