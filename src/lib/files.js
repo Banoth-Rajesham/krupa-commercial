@@ -69,6 +69,6 @@ export function onlineSalesSheet(bills, showDate) {
 // One row for each technician and one column for each day: the check-in time, A for absent or H for holiday.
 export function attendanceSheet(register, showTime) {
   const cell = ({ status, record }) => (record ? `${showTime(record.at)}${record.outside ? ' (outside)' : ''}` : { absent: 'A', holiday: 'H' }[status] || '');
-  const heads = ['Technician', 'Present', 'Absent', 'Holidays', ...register[0].days.map(d => d.day.split('-').reverse().join('-'))];
-  return sheet(row(heads, 'head') + register.map(r => row([r.person.name, r.present, r.absent, r.holidays, ...r.days.map(cell)])).join(''));
+  const heads = ['Technician', 'Present', 'Absent', 'Holidays', 'Monthly salary', 'Salary earned', ...register[0].days.map(d => d.day.split('-').reverse().join('-'))];
+  return sheet(row(heads, 'head') + register.map(r => row([r.person.name, r.present, r.absent, r.holidays, r.salary || '', r.salary ? r.earned : '', ...r.days.map(cell)])).join(''));
 }

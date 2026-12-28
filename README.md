@@ -1,3 +1,30 @@
+# Krupa Commercial
+
+## Run on your computer
+
+Open two terminals in the project folder and keep both running.
+
+**Backend** (terminal 1)
+
+```
+npm --prefix server start
+```
+
+**Frontend** (terminal 2)
+
+```
+npm run dev
+```
+
+Then open http://localhost:5173 in your browser.
+
+The first time only, install the packages, then copy `server/.env.example` to `server/.env` and fill in your database URL:
+
+```
+npm install
+npm --prefix server install
+```
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

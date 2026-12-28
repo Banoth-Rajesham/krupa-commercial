@@ -109,6 +109,7 @@ app.get('/api/attendance', staff.month);
 app.get('/api/attendance/:id/photo', staff.photo);
 app.put('/api/technicians/:id', staff.saveTechnician);
 app.put('/api/technicians/:id/outside', staff.allowOutside);
+app.put('/api/technicians/:id/salary', staff.saveSalary);
 app.delete('/api/technicians/:id', staff.removeTechnician);
 app.put('/api/office', staff.saveOffice);
 app.put('/api/attendance/rules', staff.saveRules);

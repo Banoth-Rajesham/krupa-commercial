@@ -305,9 +305,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .toolbar .day-pick { width: auto; }
 .register + .register { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .register p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
-.register ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; }
-.register li { display: grid; justify-items: center; align-content: center; height: 48px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.2; }
-.register small { font-size: 12px; }
+.register ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; }
+.register li { display: grid; justify-items: center; align-content: center; min-height: 48px; padding-block: 4px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.2; }
+.register .pay { font-size: 11px; white-space: nowrap; }
+.register small { font-size: 12px; white-space: nowrap; }
+.register small span { font-size: 11px; }
 .register b { font-size: 14px; min-height: 17px; }
 .register .is-present { background: var(--success-tint); border-color: var(--success); color: var(--success); }
 .register .is-absent { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); }

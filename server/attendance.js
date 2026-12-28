@@ -5,7 +5,7 @@ const DEFAULT_RADIUS = 10; // metres
 const WORST_ACCURACY = 50; // a phone reading less exact than this says too little about where the phone is
 const SAME_FACE = 0.47; // difference between two faces. In tests the same person stayed below 0.43 and others above 0.53
 const PHOTO_DAYS = 60;
-const DEFAULT_RULES = { closes: '16:00', sundayOff: false };
+const DEFAULT_RULES = { opens: '00:00', closes: '16:00', sundayOff: false, stopped: false };
 
 const ATTENDANCE_SCHEMA = `
   create table if not exists technicians (
@@ -17,6 +17,7 @@ const ATTENDANCE_SCHEMA = `
     lat numeric, lng numeric, accuracy numeric, distance numeric, outside boolean not null default false, photo text,
     unique ("technicianId", day)
   );
+  alter table technicians add column if not exists salaries jsonb not null default '{}';
   create table if not exists holidays (day text primary key, name text not null);
   alter table holidays enable row level security;
   alter table technicians enable row level security;
@@ -27,6 +28,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const clock = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
 const isClosed = rules => clock() >= rules.closes;
+const isTime = time => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 const isSunday = day => new Date(`${day}T00:00:00Z`).getUTCDay() === 0;
 const isDay = day => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day));
 const spoken = time => { const [h, m] = time.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`; };
@@ -64,6 +66,8 @@ function attendance(getDb) {
     const holiday = technician.holiday || (rules.sundayOff && isSunday(today()) ? 'Sunday' : '');
     if (holiday) return `Today is a holiday (${holiday}). No attendance is needed.`;
     if (isClosed(rules)) return `Attendance closed at ${spoken(rules.closes)}. You are marked absent for today. Tell the office if this is wrong.`;
+    if (rules.stopped) return 'The office has stopped attendance for now. Ask the office when it will start again.';
+    if (clock() < rules.opens) return `Attendance opens at ${spoken(rules.opens)}. Come back then.`;
     return '';
   }
 
@@ -113,7 +117,7 @@ function attendance(getDb) {
   };
 
   // ---- Below: only for the signed-in office ----
-  const TECHNICIAN = `id, name, token, face is not null as "hasFace", "outsideOn",
+  const TECHNICIAN = `id, name, token, face is not null as "hasFace", "outsideOn", salaries,
     to_char("createdAt" at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as since`;
 
   const team = async (req, res) => {
@@ -142,6 +146,18 @@ function attendance(getDb) {
     res.json(saved);
   };
 
+  // Kept by month, so a raise counts from this month and earlier months keep the old salary.
+  const saveSalary = async (req, res) => {
+    const amount = req.body?.salary;
+    if (!Number.isFinite(amount) || amount < 0 || amount > 10000000) throw fail(400, 'Enter the monthly salary.');
+    const [saved] = await query(
+      `update technicians set salaries = salaries || jsonb_build_object($2::text, $3::numeric) where id = $1 returning ${TECHNICIAN}`,
+      [req.params.id, today().slice(0, 7), amount]
+    );
+    if (!saved) throw fail(404, 'This technician was not found.');
+    res.json(saved);
+  };
+
   const removeTechnician = async (req, res) => {
     await query('delete from technicians where id = $1', [req.params.id]);
     res.json({ message: 'Deleted successfully' });
@@ -158,9 +174,11 @@ function attendance(getDb) {
   };
 
   const saveRules = async (req, res) => {
-    const { closes, sundayOff } = req.body ?? {};
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(closes)) throw fail(400, 'Choose the closing time.');
-    const rules = { closes, sundayOff: Boolean(sundayOff) };
+    // Only what is sent changes, so stopping the links does not touch the times.
+    const { opens, closes, sundayOff, stopped } = { ...await getRules(), ...req.body };
+    if (!isTime(opens) || !isTime(closes)) throw fail(400, 'Choose the opening and closing time.');
+    if (opens >= closes) throw fail(400, 'The closing time must be after the opening time.');
+    const rules = { opens, closes, sundayOff: Boolean(sundayOff), stopped: Boolean(stopped) };
     await query(`insert into drafts (key, data) values ('attendance_rules', $1) on conflict (key) do update set data = excluded.data`, [JSON.stringify(rules)]);
     res.json({ rules, closed: isClosed(rules) });
   };
@@ -191,7 +209,7 @@ function attendance(getDb) {
     res.type('jpeg').send(Buffer.from(found.photo.split(',')[1], 'base64'));
   };
 
-  return { open, place, checkIn, team, saveTechnician, allowOutside, removeTechnician, saveOffice, saveRules, saveHoliday, removeHoliday, month, photo };
+  return { open, place, checkIn, team, saveTechnician, allowOutside, saveSalary, removeTechnician, saveOffice, saveRules, saveHoliday, removeHoliday, month, photo };
 }
 
 module.exports = { ATTENDANCE_SCHEMA, attendance };
