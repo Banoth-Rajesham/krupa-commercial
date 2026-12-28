@@ -1,6 +1,7 @@
 import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import picture from '../assets/service.svg';
 import { Button, Empty, Stats } from '../components/ui';
+import HeroText from '../components/HeroText';
 import QuickLinks from '../components/QuickLinks';
 import Calendar from '../components/Calendar';
 import ClockTimer from '../components/ClockTimer';
@@ -33,8 +34,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
       <header className="page-header hero">
         <div>
           <p>{date}</p>
-          <h1>This month at a glance</h1>
-          <p>AC and water purifier sales, GST and documents</p>
+          <HeroText />
         </div>
         <img src={picture} width="520" height="256" alt="" />
         <div className="actions">

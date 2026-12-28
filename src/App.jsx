@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, LogOut, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
+import { Download, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
-import { MENU, NAV } from './lib/nav';
+import { NAV } from './lib/nav';
 import { RATE_CARDS } from './lib/rates';
 import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
 import { useTimer } from './lib/timer';
 import { Button, Confirm, Modal } from './components/ui';
 import PdfPreview from './components/PdfPreview';
+import SideBar, { SideMenu } from './components/SideBar';
 import { AppBar, NewSheet, TabBar } from './components/PhoneApp';
 import Home from './views/Home';
 import Documents from './views/Documents';
@@ -47,6 +48,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [openMenus, setOpenMenus] = useState(() => readLocal('open_menus') || {});
+  const [side, setSide] = useState(() => readLocal('side_bar') || {});
   const [history, setHistory] = useState([]);
   const [caBills, setCaBills] = useState([]);
   const [rawSales, setRawSales] = useState(() => { const saved = readLocal('ecom_bills'); return Array.isArray(saved) ? saved : []; });
@@ -120,6 +122,7 @@ export default function App() {
   useEffect(() => { loadAll(); }, [loadAll]);
   useEffect(() => { writeLocal('ecom_bills', rawSales); }, [rawSales]);
   useEffect(() => { writeLocal('open_menus', openMenus); }, [openMenus]);
+  useEffect(() => { writeLocal('side_bar', side); }, [side]);
   useEffect(() => { writeLocal('kept_drafts', keptDrafts); }, [keptDrafts]);
 
   useEffect(() => {
@@ -312,41 +315,20 @@ export default function App() {
     await apiRequest('logout', { method: 'POST' }).catch(() => {});
     window.location.reload();
   };
-  // A closed menu shows its own name as selected when the open page is inside it.
-  const navLink = ({ key, label, icon, sub }, selected = false, onOpen) => {
-    const Icon = icon;
-    return (
-      <a key={key} className={sub ? 'nav-sub' : undefined} href={`#${key}`} aria-current={current === key ? 'page' : selected || undefined} onClick={() => { onOpen?.(); setMenuOpen(false); }}>
-        <Icon size={20} aria-hidden="true" /> {label}
-      </a>
-    );
-  };
-  const nav = (
-    <nav aria-label="Main">
-      {MENU.map(({ subs, ...item }) => {
-        if (!subs.length) return navLink(item);
-        const inside = subs.some(s => s.key === current);
-        const open = openMenus[item.key] ?? (inside || current === item.key);
-        return (
-          <div className="nav-group" key={item.key}>
-            <div className="nav-parent">
-              {navLink(item, inside && !open, () => setOpenMenus(m => ({ ...m, [item.key]: true })))}
-              <button type="button" className="nav-toggle" aria-expanded={open} aria-label={`${item.label} options`} onClick={() => setOpenMenus(m => ({ ...m, [item.key]: !open }))}><ChevronDown size={18} aria-hidden="true" /></button>
-            </div>
-            {open && subs.map(s => navLink(s))}
-          </div>
-        );
-      })}
-      {import.meta.env.PROD && <button type="button" onClick={signOut}><LogOut size={20} aria-hidden="true" /> Sign out</button>}
-    </nav>
-  );
   const connection = <p className={`connection ${api.status}`} role="status">{{ connected: 'Connected', checking: 'Connecting…', error: 'Not connected' }[api.status]}</p>;
   if (api.status === 'signed-out') return <Login />;
 
   const brand = <a className="brand" href="#home"><TreeLogo />{BUSINESS.displayName}</a>;
 
+  const menu = {
+    current, connection, openMenus, setOpenMenus,
+    badges: { home: keptDrafts.length + (unsaved ? 1 : 0), 'online-sales': onlineSales.filter(b => b.needsState).length },
+    dark: Boolean(side.dark), onDark: dark => setSide(s => ({ ...s, dark })),
+    onSignOut: import.meta.env.PROD ? signOut : undefined,
+  };
+
   return (
-    <div className={`shell ${editorType ? 'is-editing' : ''}`}>
+    <div className={`shell ${editorType ? 'is-editing' : ''} ${side.compact ? 'has-compact' : ''}`}>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main').focus(); }}>Skip to content</a>
 
       <AppBar route={route} title={pageTitle} onBack={goBack} />
@@ -356,17 +338,13 @@ export default function App() {
         {brand}
       </header>
 
-      <aside className="sidebar">
-        {brand}
-        {nav}
-        {connection}
-      </aside>
+      <SideBar brand={brand} onCompact={compact => setSide(s => ({ ...s, compact }))} {...menu} compact={Boolean(side.compact)} />
 
       <div className={`drawer ${menuOpen ? 'open' : ''}`} inert={drawerHidden} onKeyDown={e => e.key === 'Escape' && closeMenu()}>
         <div className="scrim" onClick={closeMenu} />
-        <div className="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className={`drawer-panel side ${side.dark ? 'is-dark' : ''}`} role="dialog" aria-modal="true" aria-label="Menu">
           <div className="drawer-head">{brand}<button type="button" className="icon-btn" aria-label="Close menu" onClick={closeMenu}><X size={22} /></button></div>
-          {nav}
+          <SideMenu {...menu} onGo={() => setMenuOpen(false)} />
         </div>
       </div>
 

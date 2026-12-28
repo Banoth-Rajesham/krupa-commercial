@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleCheck, MapPin, ScanFace } from 'lucide-react';
+import { CalendarHeart, Check, CircleAlert, CircleCheck, Clock, MapPin, ScanFace, UserX } from 'lucide-react';
 import { apiRequest, jsonRequest } from '../api';
-import { BUSINESS } from '../business';
-import TreeLogo from '../components/TreeLogo';
+import PublicPage from '../components/PublicPage';
 import { Button } from '../components/ui';
 import { drawToCanvas, findFaces, loadFaceReader } from '../lib/face';
 import { findPlace, showTime } from '../lib/place';
@@ -86,6 +85,64 @@ function Camera({ onFace, onDone, onProblem }) {
   );
 }
 
+const inIndia = options => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...options });
+const greeting = () => {
+  const hour = Number(inIndia({ hour: 'numeric', hourCycle: 'h23' }));
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+};
+
+function LiveClock() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="public-clock">
+      <time>{inIndia({ hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}</time>
+      <p>{inIndia({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+    </div>
+  );
+}
+
+const STEPS = [['Location', 'You are at the office', MapPin], ['Face', 'The camera checks it is you', ScanFace], ['Done', 'Your attendance is saved', CircleCheck]];
+const STEP_NOW = { ready: 0, locating: 0, camera: 1, done: 3 };
+
+function Steps({ now }) {
+  return (
+    <ol className="steps">
+      {STEPS.map(([name, detail, icon], i) => {
+        const Icon = i < now ? Check : icon;
+        return <li key={name} className={i < now ? 'is-past' : i === now ? 'is-now' : undefined} aria-current={i === now ? 'step' : undefined}><span><Icon size={20} aria-hidden="true" /></span><div><strong>{name}</strong><small>{detail}</small></div></li>;
+      })}
+    </ol>
+  );
+}
+
+// The server explains why check-in is not possible. The title and colour only follow its words, and any other
+// message gets the plain look.
+const REASONS = [
+  [/^Attendance closed/, 'Marked absent', 'bad', UserX],
+  [/^Today is a holiday/, 'Holiday today', 'good', CalendarHeart],
+  [/^Attendance opens at/, 'Not open yet', 'wait', Clock],
+];
+
+function Status({ tone = 'plain', icon, title, children, ...props }) {
+  const Icon = icon;
+  return (
+    <div className={`status status-${tone}`} {...props}>
+      <span className="status-icon"><Icon size={36} aria-hidden="true" /></span>
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+function Closed({ text, onRetry }) {
+  const [, title, tone, icon] = REASONS.find(([words]) => words.test(text)) || [null, 'Check-in is not available', 'plain', CircleAlert];
+  return <Status tone={tone} icon={icon} title={title} role="alert"><p>{text}</p>{onRetry && <Button onClick={onRetry}>Try again</Button>}</Status>;
+}
+
 // What a technician sees: no sign-in, only their own check-in. The camera opens only after the place is accepted.
 export default function PublicAttendance() {
   const [person, setPerson] = useState(null);
@@ -122,26 +179,32 @@ export default function PublicAttendance() {
   const onDone = useCallback(at => setStep({ name: 'done', at }), []);
 
   return (
-    <main className="rates-page">
-      <div className="container">
-        <div className="brand"><TreeLogo />{BUSINESS.displayName}</div>
-        <section className="card check-in">
-          <h1>{person ? person.name : 'Attendance'}</h1>
-          {step.name === 'opening' && <p>Opening…</p>}
-          {step.name === 'closed' && <><p role="alert">{step.text}</p>{step.retry && <Button onClick={open}>Try again</Button>}</>}
+    <PublicPage label="Attendance">
+      <div className="public-card">
+        <section className="public-side">
+          <LiveClock />
+          <Steps now={STEP_NOW[step.name] ?? -1} />
+        </section>
+        <section className="check-in">
+          <header>
+            {person && <span className="person" aria-hidden="true">{person.name.trim()[0]?.toUpperCase()}</span>}
+            <div><p className="muted">{person ? greeting() : 'Welcome'}</p><h1>{person ? person.name : 'Attendance'}</h1></div>
+          </header>
+          {step.name === 'opening' && <p className="muted" role="status">Opening…</p>}
+          {step.name === 'closed' && <Closed text={step.text} onRetry={step.retry ? open : undefined} />}
           {step.name === 'ready' && (
             <>
               {step.problem && <p className="banner" role="alert">{step.problem}</p>}
-              <p>Stand at the office, then check in with your face.</p>
+              <Status icon={ScanFace} title="Ready to check in"><p>Stand at the office, then check in with your face.</p></Status>
               <Button variant="primary" icon={ScanFace} onClick={start}>{step.problem ? 'Try again' : 'Check in'}</Button>
               <p className="muted small">Your photo, location and time are saved for the office. Photos are deleted after 60 days.</p>
             </>
           )}
-          {step.name === 'locating' && <p role="status"><MapPin size={20} aria-hidden="true" /> Checking your location. Stay where you are…</p>}
+          {step.name === 'locating' && <Status tone="wait" icon={MapPin} title="Checking your location" role="status"><p>Stay where you are…</p></Status>}
           {step.name === 'camera' && <Camera onFace={onFace} onDone={onDone} onProblem={onProblem} />}
-          {step.name === 'done' && <p className="checked-in" role="status"><CircleCheck size={48} aria-hidden="true" /><strong>Checked in at {showTime(step.at)}</strong>You are done for today.</p>}
+          {step.name === 'done' && <Status tone="good" icon={CircleCheck} title={`Checked in at ${showTime(step.at)}`} role="status"><p>You are done for today.</p></Status>}
         </section>
       </div>
-    </main>
+    </PublicPage>
   );
 }
