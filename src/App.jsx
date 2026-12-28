@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeIndianRupee, BookOpenText, ChevronDown, ClipboardList, Download, FileText, House, LogOut, Mail, Menu, MessageCircle, PackageCheck, Plus, ScanFace, ScrollText, Stamp, Settings as SettingsIcon, Share2, ShoppingBag, Tag, X } from 'lucide-react';
+import { ChevronDown, Download, LogOut, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
+import { MENU, NAV } from './lib/nav';
 import { RATE_CARDS } from './lib/rates';
 import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
 import { useTimer } from './lib/timer';
 import { Button, Confirm, Modal } from './components/ui';
 import PdfPreview from './components/PdfPreview';
+import { AppBar, NewSheet, TabBar } from './components/PhoneApp';
 import Home from './views/Home';
 import Documents from './views/Documents';
 import Editor from './views/Editor';
@@ -21,33 +23,13 @@ import StoreLetter from './views/StoreLetter';
 import LetterPad from './views/LetterPad';
 import Settings from './views/Settings';
 import Login from './views/Login';
+import More from './views/More';
 import TreeLogo from './components/TreeLogo';
 
-const NAV = [
-  { key: 'home', label: 'Home', icon: House },
-  { key: 'quotations', label: 'Quotations', icon: ScrollText },
-  { key: 'invoices', label: 'Invoices', icon: FileText },
-  { key: 'work-orders', label: 'Work orders', icon: ClipboardList },
-  { key: 'ledger', label: 'CA ledger', icon: BookOpenText },
-  { key: 'online-sales', label: 'Online sales', icon: ShoppingBag },
-  { key: 'letter-pad', label: 'Letter pad', icon: Stamp },
-  { key: 'defective-tags', label: 'Defective tags', icon: Tag },
-  { key: 'store-letter', label: 'Store letter', icon: PackageCheck, sub: true },
-  { key: 'rate-card', label: 'Rate card', icon: BadgeIndianRupee },
-  ...RATE_CARDS.map(card => ({ key: card.route, label: card.title, icon: card.icon, sub: true })),
-  { key: 'attendance', label: 'Attendance', icon: ScanFace },
-  { key: 'business', label: 'Settings', icon: SettingsIcon },
-];
-// Each "sub" item belongs to the nearest main item above it.
-const MENU = NAV.reduce((menu, item) => {
-  if (item.sub) menu.at(-1).subs.push(item);
-  else menu.push({ ...item, subs: [] });
-  return menu;
-}, []);
 const EDITORS = Object.fromEntries(Object.entries(DOC_TYPES).map(([type, t]) => [t.route, type]));
 const readRoute = () => {
   const name = window.location.hash.slice(1);
-  return NAV.some(item => item.key === name) || EDITORS[name] ? name : 'home';
+  return NAV.some(item => item.key === name) || EDITORS[name] || name === 'more' ? name : 'home';
 };
 const go = route => { window.location.hash = route; };
 
@@ -63,6 +45,7 @@ function writeLocal(key, value) {
 export default function App() {
   const [route, setRoute] = useState(readRoute);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [openMenus, setOpenMenus] = useState(() => readLocal('open_menus') || {});
   const [history, setHistory] = useState([]);
   const [caBills, setCaBills] = useState([]);
@@ -82,6 +65,7 @@ export default function App() {
   const [keptDrafts, setKeptDrafts] = useState(() => { const saved = readLocal('kept_drafts'); return Array.isArray(saved) ? saved.filter(d => Array.isArray(d?.items)) : []; });
   const docRef = useRef(doc);
   const menuButton = useRef(null);
+  const visited = useRef([route]);
 
   const notify = useCallback((text, tone = 'info') => setToast({ text, tone, key: Date.now() }), []);
   const timerDone = useCallback(minutes => notify(`Time is up. Your ${minutes} minute timer has finished.`), [notify]);
@@ -89,7 +73,16 @@ export default function App() {
   useEffect(() => { docRef.current = doc; }, [doc]);
 
   useEffect(() => {
-    const onHash = () => { setRoute(readRoute()); setMenuOpen(false); window.scrollTo(0, 0); };
+    const onHash = () => {
+      const next = readRoute();
+      const pages = visited.current;
+      if (pages.at(-2) === next) pages.pop();
+      else if (pages.at(-1) !== next) pages.push(next);
+      setRoute(next);
+      setMenuOpen(false);
+      setCreating(false);
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -307,6 +300,9 @@ export default function App() {
   };
 
   const current = editorType ? DOC_TYPES[editorType].list : route;
+  const pageTitle = editorType ? DOC_TYPES[editorType].title : NAV.find(item => item.key === route)?.label || 'More';
+  // Goes to the page before, or to the list or menu above this page when it was opened directly.
+  const goBack = () => { if (visited.current.length > 1) window.history.back(); else go(editorType ? current : 'more'); };
   const rateCard = RATE_CARDS.find(card => card.route === route);
   const drawerHidden = !menuOpen;
   const closeMenu = () => { setMenuOpen(false); menuButton.current?.focus(); };
@@ -344,13 +340,16 @@ export default function App() {
       {import.meta.env.PROD && <button type="button" onClick={signOut}><LogOut size={20} aria-hidden="true" /> Sign out</button>}
     </nav>
   );
+  const connection = <p className={`connection ${api.status}`} role="status">{{ connected: 'Connected', checking: 'Connecting…', error: 'Not connected' }[api.status]}</p>;
   if (api.status === 'signed-out') return <Login />;
 
   const brand = <a className="brand" href="#home"><TreeLogo />{BUSINESS.displayName}</a>;
 
   return (
-    <div className="shell">
+    <div className={`shell ${editorType ? 'is-editing' : ''}`}>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main').focus(); }}>Skip to content</a>
+
+      <AppBar route={route} title={pageTitle} onBack={goBack} />
 
       <header className="topbar">
         <button ref={menuButton} type="button" className="icon-btn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
@@ -360,7 +359,7 @@ export default function App() {
       <aside className="sidebar">
         {brand}
         {nav}
-        <p className={`connection ${api.status}`} role="status">{{ connected: 'Connected', checking: 'Connecting…', error: 'Not connected' }[api.status]}</p>
+        {connection}
       </aside>
 
       <div className={`drawer ${menuOpen ? 'open' : ''}`} inert={drawerHidden} onKeyDown={e => e.key === 'Escape' && closeMenu()}>
@@ -381,6 +380,7 @@ export default function App() {
           )}
 
           {route === 'home' && <Home timer={timer} history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'more' && <More status={connection} onSignOut={import.meta.env.PROD ? signOut : undefined} />}
           {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} onMakeInvoice={makeInvoice} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
@@ -395,6 +395,9 @@ export default function App() {
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
         </div>
       </main>
+
+      {!editorType && <TabBar current={current} onNew={() => setCreating(true)} />}
+      {creating && <NewSheet onPick={startNew} onClose={() => setCreating(false)} />}
 
       {preview && <PdfPreview {...preview} onDownload={() => download(preview.type, preview.doc)} onClose={() => setPreview(null)} />}
       {savedDialog && <SavedDialog {...savedDialog} onDownload={() => download(savedDialog.type, savedDialog.doc)} onShare={() => share(savedDialog.type, savedDialog.doc)} onNew={() => { setSavedDialog(null); startNew(savedDialog.type); }} onClose={() => setSavedDialog(null)} />}

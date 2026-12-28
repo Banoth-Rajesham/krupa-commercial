@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
+const PHONE = window.matchMedia('(max-width: 600px)'); // same as in index.css
+
 export function Button({ variant = 'secondary', icon: Icon, children, className = '', ...props }) {
   const Tag = props.href ? 'a' : 'button';
   return (
@@ -78,6 +80,24 @@ export function Modal({ title, kind = 'dialog', onClose, children, footer }) {
     return () => dialog.close();
   }, []);
 
+  // On a phone the window comes up from the bottom, and pulling its title down closes it.
+  const pull = useRef(null);
+  const startPull = e => {
+    if (!PHONE.matches || e.target.closest('button')) return;
+    pull.current = e.clientY;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const movePull = e => {
+    if (pull.current !== null) ref.current.style.translate = `0 ${Math.max(0, e.clientY - pull.current)}px`;
+  };
+  const endPull = e => {
+    if (pull.current === null) return;
+    const far = e.type === 'pointerup' && e.clientY - pull.current > 100;
+    pull.current = null;
+    if (far) onClose();
+    else ref.current.style.translate = '';
+  };
+
   return (
     <dialog
       ref={ref}
@@ -87,7 +107,7 @@ export function Modal({ title, kind = 'dialog', onClose, children, footer }) {
       onMouseDown={e => { if (e.target === ref.current) onClose(); }}
     >
       <div className="modal-box">
-        <div className="modal-head">
+        <div className="modal-head" onPointerDown={startPull} onPointerMove={movePull} onPointerUp={endPull} onPointerCancel={endPull}>
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </div>

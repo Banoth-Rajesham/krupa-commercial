@@ -132,7 +132,7 @@ export default function Ledger({ bills, sellerGstin, onSave, onDelete, notify })
         ['Total with GST', money(sum(b => b.totalValue))], ['Entries', shown.length],
       ]} />
 
-      <FileDrop title="Add a bill from a PDF or photo" status={upload} onFile={handleFile} hint="Drag a bill here or choose one. You check the details before it is added.">
+      <FileDrop title="Add a bill from a PDF or photo" status={upload} onFile={handleFile} hint={<><span className="wide-only">Drag a bill here or choose one. </span>You check the details before it is added.</>}>
         <Tabs label="Add the bill as" options={[['Sales', 'Sale'], ['Purchase', 'Purchase']]} value={type} onChange={setType} />
       </FileDrop>
 

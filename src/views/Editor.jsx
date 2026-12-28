@@ -113,7 +113,7 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
       <div className={`editor-grid ${live ? 'with-preview' : ''}`}>
         <div className="editor-form">
           <FileDrop title="Fill from a PDF or photo" status={upload} onFile={handleFile}
-            hint={!isOrder ? `Drag a file here or choose one. It reads the customer${isQuote ? '' : ', date'} and items into this ${word}.` : 'Drag the work order you received here, or choose the file. It fills in the customer, order number, date and items.'} />
+            hint={!isOrder ? <><span className="wide-only">Drag a file here or choose one. </span>{`It reads the customer${isQuote ? '' : ', date'} and items into this ${word}.`}</> : <><span className="wide-only">Drag the work order you received here, or choose the file. </span>It fills in the customer, order number, date and items.</>} />
 
           <section className="card">
             <h2>Customer</h2>

@@ -4,7 +4,9 @@ import { Button, Empty, Stats } from '../components/ui';
 import QuickLinks from '../components/QuickLinks';
 import Calendar from '../components/Calendar';
 import ClockTimer from '../components/ClockTimer';
+import { AppGrid } from '../components/PhoneApp';
 import DocumentTable from '../components/DocumentTable';
+import { SHORTCUTS } from '../lib/nav';
 import { billGst, money, monthOf, todayStr } from '../lib/gst';
 
 export default function Home({ history, caBills, onlineSales, draftOpen, draftRoute, invoiceNo, keptDrafts, onOpenKept, onDeleteKept, onNew, onNewQuotation, links, onSaveLink, onDeleteLink, notify, onOpen, onDownload, loading, timer }) {
@@ -40,6 +42,8 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
           <Button icon={Plus} onClick={onNewQuotation}>New quotation</Button>
         </div>
       </header>
+
+      <nav className="shortcuts" aria-label="Shortcuts"><AppGrid items={SHORTCUTS} /></nav>
 
       <Stats items={[
         ['Sales before GST', money(sum(sales, b => b.taxableValue))],
