@@ -4,7 +4,7 @@ import { Button, Empty, PageHeader } from '../components/ui';
 import DocumentTable from '../components/DocumentTable';
 import { DOC_TYPES } from '../lib/docTypes';
 
-export default function Documents({ type, history, onNew, onOpen, onDownload, onMakeInvoice }) {
+export default function Documents({ type, history, onNew, onOpen, onDownload, onDelete, onMakeInvoice }) {
   const [query, setQuery] = useState('');
   const { word, plural } = DOC_TYPES[type];
   const isQuote = type === 'Quotation';
@@ -23,7 +23,7 @@ export default function Documents({ type, history, onNew, onOpen, onDownload, on
           <input type="search" aria-label={`Search ${word}s`} placeholder="Search by number, customer or date" value={query} onChange={e => setQuery(e.target.value)} />
         </div>
         {shown.length
-          ? <DocumentTable records={shown} onOpen={onOpen} onDownload={onDownload} {...(isQuote ? { onMakeInvoice, invoicedAs } : {})} />
+          ? <DocumentTable records={shown} onOpen={onOpen} onDownload={onDownload} onDelete={onDelete} {...(isQuote ? { onMakeInvoice, invoicedAs } : {})} />
           : <Empty title={all.length ? `No ${word}s match "${query}"` : `No ${word}s yet`}>
               {!all.length && <p>Create your first one and it will appear here.</p>}
             </Empty>}

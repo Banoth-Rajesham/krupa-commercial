@@ -97,6 +97,14 @@ main::before { content: ''; position: absolute; inset: 0 0 auto; height: 232px; 
 
 .page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 8px; }
 .page-header p { margin-top: 4px; }
+
+/* Home: the picture of the work beside the title */
+main:has(.hero)::before { height: 344px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-content: center; gap: 24px; }
+.hero h1 { font-size: 36px; line-height: 1.2; }
+.hero img { grid-area: 1 / 2 / 3 / 3; display: block; width: 100%; height: auto; }
+.hero > div:first-child { align-self: end; }
+.hero .actions { align-self: start; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions select { width: auto; }
 
@@ -300,6 +308,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .rates-page { min-height: calc(var(--vh) * 100); }
 .rates-page .container { max-width: 800px; }
 .rates-page .brand { padding: 0; }
+.rates-page .tree-logo { mix-blend-mode: multiply; } /* hides the white behind the logo */
 
 /* ---- Attendance ---- */
 .toolbar .day-pick { width: auto; }
@@ -410,7 +419,9 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Keep titles on the pale side of the artwork */
 @media (min-width: 601px) and (max-width: 1140px) {
-  .page-header > div:first-child { max-width: 48%; }
+  .page-header:not(.hero) > div:first-child { max-width: 48%; }
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+  .hero h1 { font-size: 28px; }
 }
 
 /* Wide tables become labelled cards */
@@ -424,11 +435,19 @@ tbody tr:last-child td { border-bottom: 0; }
   .stack td, .stack td:first-child, .stack td:last-child { height: auto; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--muted); }
   .stack .row-actions { grid-column: 1 / -1; margin-left: -8px; }
+  /* Documents: number and total on top, customer and date below, without labels */
+  .docs tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
+  .docs td[data-label]::before { display: none; }
+  .docs td[data-label="Total"] { grid-area: 1 / 2; text-align: right; font-weight: 600; }
+  .docs td[data-label="Date"] { grid-area: 2 / 2; text-align: right; color: var(--muted); }
 }
 
 @media (max-width: 600px) {
   main::before { height: 300px; background-image: url(./assets/grain-tall.webp); }
-  h1 { font-size: 24px; }
+  h1, .hero h1 { font-size: 24px; }
+  main:has(.hero)::before { height: 420px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hero img { grid-area: auto; max-width: 300px; margin-inline: auto; }
   h2 { font-size: 18px; }
   .container { padding: 24px 16px 48px; gap: 16px; }
   .editor, .editor-form, .narrow, .home-grid { gap: 16px; }
@@ -439,6 +458,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .stats dd { font-size: 18px; }
   .table-wrap { margin-inline: -16px; }
   .stack tr { padding-inline: 16px; }
+  .btn { white-space: normal; }
   .page-header .actions { width: 100%; }
   .page-header .actions > * { flex: 1 1 auto; }
   .fields, .send { grid-template-columns: minmax(0, 1fr); }

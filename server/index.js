@@ -90,6 +90,11 @@ const remove = table => async (req, res) => {
 
 app.get('/api/history', list('history', 'desc'));
 app.put('/api/history/:id', save('history'));
+// A quotation and an invoice can have the same number, so the type is needed too.
+app.delete('/api/history/:type/:id', async (req, res) => {
+  await pool.query('delete from history where type = $1 and id = $2', [req.params.type, req.params.id]);
+  res.json({ message: 'Deleted successfully' });
+});
 
 app.get('/api/cabills', list('ca_bills', 'asc'));
 app.put('/api/cabills/:id', save('ca_bills'));

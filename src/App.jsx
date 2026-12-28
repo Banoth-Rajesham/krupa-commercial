@@ -168,16 +168,19 @@ export default function App() {
     setKeptDrafts(list => list.filter(d => d !== draft));
   };
 
-  const numberFor = type => {
-    const numbers = [...history.map(h => h.id), ...caBills.filter(b => b.type === 'Sales').map(b => b.invoiceNo)];
+  const numberFor = (type, records = history) => {
+    const numbers = [...records.map(h => h.id), ...caBills.filter(b => b.type === 'Sales').map(b => b.invoiceNo)];
     // Each kind of document has its own number series, so continue from the last one of the same kind.
-    return nextInvoiceNo(numbers, history.find(h => h.type === type)?.id || DOC_TYPES[type].first);
+    return nextInvoiceNo(numbers, records.find(h => h.type === type)?.id || DOC_TYPES[type].first);
   };
 
-  const startNew = type => keepDraft(() => {
+  const newDocument = (type, records) => {
     const details = Object.fromEntries(Object.keys(DEFAULT_DETAILS).map(k => [k, doc[k] ?? DEFAULT_DETAILS[k]]));
     const extra = type === 'Quotation' ? { validUntil: daysFromToday(QUOTATION_VALID_DAYS), terms: '' } : {};
-    setDoc({ ...blankDocument(details, numberFor(type)), ...extra, kind: type, editedAt: Date.now() });
+    return { ...blankDocument(details, numberFor(type, records)), ...extra, kind: type, editedAt: Date.now() };
+  };
+  const startNew = type => keepDraft(() => {
+    setDoc(newDocument(type));
     go(DOC_TYPES[type].route);
   });
 
@@ -255,6 +258,27 @@ export default function App() {
         onConfirm: () => saveDocument(type),
       });
     } else saveDocument(type);
+  };
+
+  const deleteRecord = async record => {
+    try {
+      await apiRequest(`history/${record.type}/${encodeURIComponent(record.id)}`, { method: 'DELETE' });
+      const rest = history.filter(h => !(h.id === record.id && h.type === record.type));
+      setHistory(rest);
+      if (matches(record)) setDoc(newDocument(record.type, rest)); // or it would come back as an unsaved draft
+      notify(`${record.id} deleted.`);
+    } catch (error) {
+      notify(`Not deleted. ${error.message}`, 'error');
+    }
+  };
+  const requestDelete = record => {
+    const { word } = DOC_TYPES[record.type];
+    const inLedger = record.type !== 'Quotation' && caBills.some(b => b.type === 'Sales' && b.invoiceNo === record.id);
+    setConfirm({
+      danger: true, title: `Delete ${record.id}?`, action: `Delete ${word}`,
+      message: `This ${word}${record.customerName ? ` for ${record.customerName}` : ''} will be removed for everyone. This cannot be undone.${inLedger ? ' Its entry in the CA ledger stays. To remove that too, delete it on the CA ledger page.' : ''}`,
+      onConfirm: () => deleteRecord(record),
+    });
   };
 
   const download = async (type, data) => {
@@ -357,9 +381,9 @@ export default function App() {
           )}
 
           {route === 'home' && <Home timer={timer} history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
-          {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onMakeInvoice={makeInvoice} />}
-          {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} />}
-          {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} />}
+          {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} onMakeInvoice={makeInvoice} />}
+          {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
+          {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
           {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}

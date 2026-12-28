@@ -1,5 +1,6 @@
 import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
-import { Button, Empty, PageHeader, Stats } from '../components/ui';
+import picture from '../assets/service.svg';
+import { Button, Empty, Stats } from '../components/ui';
 import QuickLinks from '../components/QuickLinks';
 import Calendar from '../components/Calendar';
 import ClockTimer from '../components/ClockTimer';
@@ -23,12 +24,22 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
     missingState && ['#online-sales', `${count(missingState, 'online sale has', 'online sales have')} no delivery state`, 'The state decides between CGST + SGST and IGST.'],
   ].filter(Boolean);
 
+  const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
   return (
     <>
-      <PageHeader title="This month at a glance" description="Sales, GST and recent invoices">
-        <Button icon={Plus} onClick={onNewQuotation}>New quotation</Button>
-        <Button variant="primary" icon={Plus} onClick={onNew}>New invoice</Button>
-      </PageHeader>
+      <header className="page-header hero">
+        <div>
+          <p>{date}</p>
+          <h1>This month at a glance</h1>
+          <p>AC and water purifier sales, GST and documents</p>
+        </div>
+        <img src={picture} width="520" height="256" alt="" />
+        <div className="actions">
+          <Button variant="primary" icon={Plus} onClick={onNew}>New invoice</Button>
+          <Button icon={Plus} onClick={onNewQuotation}>New quotation</Button>
+        </div>
+      </header>
 
       <Stats items={[
         ['Sales before GST', money(sum(sales, b => b.taxableValue))],

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 256">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#f6e6dd"/></linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3e6"/><stop offset="1" stop-color="#34a5c3"/></linearGradient>
+    <linearGradient id="air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <ellipse cx="262" cy="243" rx="250" ry="9" fill="#2b1210" opacity=".22"/>
+  <!-- indoor AC -->
+  <rect x="24" y="10" width="288" height="84" rx="16" fill="url(#body)"/>
+  <path d="M24 64h288v14a16 16 0 0 1-16 16H40a16 16 0 0 1-16-16z" fill="#efd9cd"/>
+  <rect x="44" y="74" width="248" height="9" rx="4.500" fill="#2b1210"/>
+  <path d="M44 28h170" stroke="#efd9cd" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="288" cy="46" r="4" fill="#16a05a"/><rect x="258" y="42" width="20" height="8" rx="4" fill="#efd9cd"/>
+  <g fill="none" stroke="url(#air)" stroke-width="6" stroke-linecap="round">
+    <path d="M62 104c0 22-18 26-18 52"/><path d="M96 104c0 22-14 26-14 52"/><path d="M130 104c0 22-10 26-10 52"/>
+  </g>
+  <!-- toolbox -->
+  <path d="M58 186v-10a8 8 0 0 1 8-8h32a8 8 0 0 1 8 8v10" fill="none" stroke="#2b1210" stroke-width="7"/>
+  <rect x="28" y="184" width="108" height="58" rx="8" fill="#2b1210"/>
+  <path d="M28 206h108" stroke="#6b4540" stroke-width="3"/><rect x="72" y="199" width="20" height="15" rx="3" fill="#ffc4a0"/>
+  <!-- outdoor unit -->
+  <path d="M176 236v7M306 236v7" stroke="#2b1210" stroke-width="12"/>
+  <rect x="156" y="122" width="172" height="116" rx="12" fill="url(#body)"/>
+  <circle cx="216" cy="180" r="46" fill="#2b1210"/>
+  <g fill="#ffc4a0"><path id="blade" d="M216 180c-16-8-20-24-10-36 14 2 20 18 10 36z"/><use href="#blade" transform="rotate(120 216 180)"/><use href="#blade" transform="rotate(240 216 180)"/></g>
+  <g fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2"><circle cx="216" cy="180" r="38"/><circle cx="216" cy="180" r="26"/><path d="M170 180h92M216 134v92"/></g>
+  <circle cx="216" cy="180" r="7" fill="#fff"/>
+  <path d="M280 146h32M280 160h32M280 174h32M280 188h32M280 202h32" stroke="#e2c4b5" stroke-width="5" stroke-linecap="round"/>
+  <!-- water purifier -->
+  <rect x="360" y="24" width="134" height="218" rx="16" fill="url(#body)"/>
+  <rect x="374" y="38" width="106" height="78" rx="9" fill="#e9f6fa"/>
+  <path d="M374 66c18-9 35 9 53 0s35-9 53 0v41a9 9 0 0 1-9 9h-88a9 9 0 0 1-9-9z" fill="url(#water)"/>
+  <path d="M427 74c9 11 13 17 13 23a13 13 0 0 1-26 0c0-6 4-12 13-23z" fill="#fff"/>
+  <path d="M374 137a9 9 0 0 1 9-9h88a9 9 0 0 1 9 9v91H374z" fill="#2b1210"/>
+  <path d="M414 128h26v14a5 5 0 0 1-5 5h-16a5 5 0 0 1-5-5z" fill="#c4161c"/>
+  <path d="M427 149v36" stroke="#8fd3e6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M408 176h38l-5 50h-28z" fill="#fff" fill-opacity=".28"/><path d="M410 192h34l-3 34h-28z" fill="url(#water)"/>
+</svg>
