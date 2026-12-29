@@ -17,8 +17,12 @@ const rupees = amount => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const mapLink = ({ lat, lng }) => `https://www.google.com/maps?q=${lat},${lng}`;
 
-function TechnicianPanel({ technician, onSave, onClose }) {
+// Suggestions only. Any other designation can be typed.
+const DESIGNATIONS = ['Technician', 'Senior technician', 'Helper', 'Supervisor', 'Manager', 'Accountant', 'Office staff', 'Driver'];
+
+function TechnicianPanel({ technician, used, onSave, onClose }) {
   const [name, setName] = useState(technician?.name || '');
+  const [designation, setDesignation] = useState(technician?.designation || '');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -29,7 +33,7 @@ function TechnicianPanel({ technician, onSave, onClose }) {
     setProblem('');
     try {
       const face = file ? await faceFromFile(file) : undefined;
-      await onSave(technician?.id || crypto.randomUUID(), { name: name.trim(), face });
+      await onSave(technician?.id || crypto.randomUUID(), { name: name.trim(), designation: designation.trim(), face });
       onClose();
     } catch (error) {
       setProblem(error.message);
@@ -42,6 +46,8 @@ function TechnicianPanel({ technician, onSave, onClose }) {
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="technician-form" disabled={busy}>{busy ? 'Reading the face…' : 'Save'}</Button></>}>
       <form id="technician-form" className="fields" onSubmit={submit}>
         <Field label="Name" className="wide" required pattern=".*\S.*" value={name} onChange={e => setName(e.target.value)} />
+        <Field label="Designation" className="wide" maxLength="60" list="designations" autoComplete="off" placeholder="Technician" hint="Choose one or type your own" value={designation} onChange={e => setDesignation(e.target.value)} />
+        <datalist id="designations">{[...new Set([...DESIGNATIONS, ...used])].map(d => <option key={d} value={d} />)}</datalist>
         <Field label={technician?.hasFace ? 'New face photo (only to replace the old one)' : 'Face photo'} className="wide" type="file" accept="image/*" required={!technician?.hasFace}
           hint="One clear photo from the front, without a cap, mask or sunglasses" error={problem} onChange={e => { setFile(e.target.files[0] || null); setProblem(''); }} />
       </form>
@@ -246,7 +252,7 @@ export default function Attendance({ notify }) {
     setTeam(t => ({ ...t, holidays: t.holidays.filter(h => h.day !== holiday.day) }));
   }, 'Holiday removed.');
   const copy = technician => navigator.clipboard.writeText(linkFor(technician)).then(() => notify('Link copied.'), () => notify('The link was not copied.', 'error'));
-  const whatsapp = technician => `https://wa.me/?text=${encodeURIComponent(`Hello ${technician.name}, this is your own attendance link for ${BUSINESS.displayName}. Open it at the office every day to check in:\n${linkFor(technician)}`)}`;
+  const whatsapp = technician => `https://wa.me/?text=${encodeURIComponent(`Hello ${technician.name}, this is your own link for ${BUSINESS.displayName}. Open it at the office every day to check in. It also has the latest rate card:\n${linkFor(technician)}`)}`;
 
   // Someone deleted from the team still shows on the days they checked in.
   const ofMonth = records.filter(r => r.day.startsWith(month));
@@ -290,9 +296,9 @@ export default function Attendance({ notify }) {
               <table className="stack">
                 <thead><tr><th>Technician</th><th>Check-in</th><th>Place</th><th>Salary for the day</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
-                  {shown.map(({ id, name, record, status, pay }) => (
+                  {shown.map(({ id, name, designation, record, status, pay }) => (
                     <tr key={id}>
-                      <td className="wide"><strong>{name}</strong></td>
+                      <td className="wide"><strong>{name}</strong>{designation && <span className="sub">{designation}</span>}</td>
                       <td data-label="Check-in">{record ? <span className="tag tag-saved">{showTime(record.at)}</span> : status === 'absent' ? <span className="tag tag-bad">Absent</span> : status === 'waiting' ? <span className="tag tag-draft">Not yet</span> : status === 'holiday' ? 'Holiday' : '-'}</td>
                       <td data-label="Place">{!record ? '-' : record.outside ? 'Outside office' : 'Office'}{record && record.distance !== null && <span className="sub">{`${Math.round(record.distance).toLocaleString('en-IN')} m from office`}</span>}</td>
                       <td data-label="Salary for the day">{pay === null ? '-' : rupees(pay)}</td>
@@ -314,7 +320,7 @@ export default function Attendance({ notify }) {
           </div>
           {register.length ? register.map(({ person, days, present, absent, holidays, salary, earned }) => (
             <div className="register" key={person.id}>
-              <p><strong>{person.name}</strong><span className="muted">{`${present} present, ${absent} absent, ${holidays} holiday`}{salary > 0 && <strong>{` · ${rupees(earned)} earned of ${rupees(salary)}`}</strong>}</span></p>
+              <p><span><strong>{person.name}</strong>{person.designation && <span className="muted">{` · ${person.designation}`}</span>}</span><span className="muted">{`${present} present, ${absent} absent, ${holidays} holiday`}{salary > 0 && <strong>{` · ${rupees(earned)} earned of ${rupees(salary)}`}</strong>}</span></p>
               <ol>
                 {days.map(d => {
                   const [letter, word] = BOX[d.status];
@@ -339,7 +345,7 @@ export default function Attendance({ notify }) {
                 <tbody>
                   {team.technicians.map(t => (
                     <tr key={t.id}>
-                      <td className="wide"><strong>{t.name}</strong>{!t.hasFace && <span className="sub">Face photo missing</span>}</td>
+                      <td className="wide"><strong>{t.name}</strong>{t.designation ? <span className="sub">{t.designation}</span> : <Button variant="quiet" className="add-designation" aria-label={`Add designation for ${t.name}`} onClick={() => setPanel({ technician: t })}>Add designation</Button>}{!t.hasFace && <span className="sub">Face photo missing</span>}</td>
                       <td className="wide"><Button icon={Pencil} aria-label={`Edit salary of ${t.name}`} onClick={() => setPaying(t)}>{salaryOf(t, thisMonth) ? rupees(salaryOf(t, thisMonth)) : 'Set salary'}</Button>{salaryOf(t, thisMonth) > 0 && <span className="sub">{`${rupees(dayPay(t, thisMonth))} a day`}</span>}</td>
                       <td className="wide"><label className="check"><input type="checkbox" checked={t.outsideOn === team.today} onChange={e => setOutside(t, e.target.checked)} />Allow outside office today</label></td>
                       <td className="wide"><div className="actions"><Button icon={MessageCircle} href={whatsapp(t)} target="_blank" rel="noreferrer">WhatsApp</Button><Button icon={Copy} onClick={() => copy(t)}>Copy</Button></div></td>
@@ -358,7 +364,7 @@ export default function Attendance({ notify }) {
 
       {team && tab === 'office' && <Fragment><Office office={team.office} onSave={saveOffice} notify={notify} /><Rules rules={team.rules} onSave={saveRules} /><LinkSwitch stopped={team.rules.stopped} onChange={setStopped} /></Fragment>}
 
-      {panel && <TechnicianPanel technician={panel.technician} onSave={saveTechnician} onClose={() => setPanel(null)} />}
+      {panel && <TechnicianPanel technician={panel.technician} used={team.technicians.map(t => t.designation).filter(Boolean)} onSave={saveTechnician} onClose={() => setPanel(null)} />}
       {paying && <SalaryPanel technician={paying} month={thisMonth} onSave={saveSalary} onClose={() => setPaying(null)} />}
       {deleting && <Confirm danger title={`Delete ${deleting.name}?`} action="Delete technician" message="Their link will stop working and their face will be removed. Their past attendance stays." onConfirm={() => removeTechnician(deleting)} onClose={() => setDeleting(null)} />}
       {viewing && (

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarHeart, Check, CircleAlert, CircleCheck, Clock, MapPin, ScanFace, UserX } from 'lucide-react';
+import { BadgeIndianRupee, CalendarHeart, Check, CircleAlert, CircleCheck, Clock, MapPin, ScanFace, UserX } from 'lucide-react';
 import { apiRequest, jsonRequest } from '../api';
 import PublicPage from '../components/PublicPage';
+import TechnicianRates from '../components/TechnicianRates';
 import { Button } from '../components/ui';
 import { drawToCanvas, findFaces, loadFaceReader } from '../lib/face';
 import { findPlace, showTime } from '../lib/place';
@@ -143,10 +144,13 @@ function Closed({ text, onRetry }) {
   return <Status tone={tone} icon={icon} title={title} role="alert"><p>{text}</p>{onRetry && <Button onClick={onRetry}>Try again</Button>}</Status>;
 }
 
-// What a technician sees: no sign-in, only their own check-in. The camera opens only after the place is accepted.
+const TABS = [['attendance', 'Attendance', ScanFace], ['rates', 'Rate card', BadgeIndianRupee]];
+
+// What a technician sees: no sign-in, only their own check-in and the rate card. The camera opens only after the place is accepted.
 export default function PublicAttendance() {
   const [person, setPerson] = useState(null);
   const [step, setStep] = useState({ name: 'opening' });
+  const [tab, setTab] = useState('attendance');
   const placeRef = useRef(null);
 
   const open = useCallback(async () => {
@@ -178,8 +182,18 @@ export default function PublicAttendance() {
   const onFace = useCallback(async (face, photo) => (await post('check-in', { ...placeRef.current, face, photo })).checkedInAt, []);
   const onDone = useCallback(at => setStep({ name: 'done', at }), []);
 
+  // The camera stops when the rate card opens. Coming back asks the server again, because the check-in may be saved by then.
+  const changeTab = next => {
+    if (next === tab) return;
+    setTab(next);
+    window.scrollTo(0, 0);
+    if (next === 'attendance') { setStep({ name: 'opening' }); open(); }
+  };
+  const frame = { tabs: TABS, tab, onTab: changeTab, locked: step.name === 'locating' };
+  if (tab === 'rates') return <PublicPage label="Rate card" {...frame}><TechnicianRates /></PublicPage>;
+
   return (
-    <PublicPage label="Attendance">
+    <PublicPage label="Attendance" {...frame}>
       <div className="public-card">
         <section className="public-side">
           <LiveClock />
@@ -188,7 +202,7 @@ export default function PublicAttendance() {
         <section className="check-in">
           <header>
             {person && <span className="person" aria-hidden="true">{person.name.trim()[0]?.toUpperCase()}</span>}
-            <div><p className="muted">{person ? greeting() : 'Welcome'}</p><h1>{person ? person.name : 'Attendance'}</h1></div>
+            <div><p className="muted">{person ? greeting() : 'Welcome'}</p><h1>{person ? person.name : 'Attendance'}</h1>{person?.designation && <p className="muted small">{person.designation}</p>}</div>
           </header>
           {step.name === 'opening' && <p className="muted" role="status">Opening…</p>}
           {step.name === 'closed' && <Closed text={step.text} onRetry={step.retry ? open : undefined} />}

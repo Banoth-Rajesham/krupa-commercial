@@ -18,6 +18,7 @@ const ATTENDANCE_SCHEMA = `
     unique ("technicianId", day)
   );
   alter table technicians add column if not exists salaries jsonb not null default '{}';
+  alter table technicians add column if not exists designation text not null default '';
   create table if not exists holidays (day text primary key, name text not null);
   alter table holidays enable row level security;
   alter table technicians enable row level security;
@@ -88,7 +89,7 @@ function attendance(getDb) {
 
   const open = async (req, res) => {
     const technician = await findTechnician(req);
-    res.json({ name: technician.name, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face), closed: closedReason(technician) });
+    res.json({ name: technician.name, designation: technician.designation, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face), closed: closedReason(technician) });
   };
 
   const place = async (req, res) => {
@@ -117,7 +118,7 @@ function attendance(getDb) {
   };
 
   // ---- Below: only for the signed-in office ----
-  const TECHNICIAN = `id, name, token, face is not null as "hasFace", "outsideOn", salaries,
+  const TECHNICIAN = `id, name, designation, token, face is not null as "hasFace", "outsideOn", salaries,
     to_char("createdAt" at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as since`;
 
   const team = async (req, res) => {
@@ -129,13 +130,16 @@ function attendance(getDb) {
 
   const saveTechnician = async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
+    // Not sent means no change. An empty one removes it.
+    const designation = req.body?.designation === undefined ? null : String(req.body.designation ?? '').trim().slice(0, 60);
     const face = req.body?.face ?? null;
     if (!name) throw fail(400, 'Enter the name.');
     if (face && !isFace(face)) throw fail(400, 'The face photo could not be read.');
     const [saved] = await query(
-      `insert into technicians (id, name, token, face) values ($1, $2, $3, $4)
-       on conflict (id) do update set name = excluded.name, face = coalesce(excluded.face, technicians.face) returning ${TECHNICIAN}`,
-      [req.params.id, name, crypto.randomBytes(16).toString('hex'), face && JSON.stringify(face)]
+      `insert into technicians (id, name, token, face, designation) values ($1, $2, $3, $4, coalesce($5, ''))
+       on conflict (id) do update set name = excluded.name, face = coalesce(excluded.face, technicians.face),
+         designation = coalesce($5, technicians.designation) returning ${TECHNICIAN}`,
+      [req.params.id, name, crypto.randomBytes(16).toString('hex'), face && JSON.stringify(face), designation]
     );
     res.json(saved);
   };

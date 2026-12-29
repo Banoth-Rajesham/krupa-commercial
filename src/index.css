@@ -367,6 +367,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .public-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding: 8px max(24px, calc((100% - 1040px) / 2)); background: var(--card); border-bottom: 1px solid var(--line); }
 .public .brand { padding: 0; }
 .public-label { padding: 6px 14px; border-radius: 20px; background: var(--primary-tint); color: var(--primary); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.has-tabs .public-label { display: none; }
+.public-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #f6efeb; }
+.public-tabs button { width: auto; min-height: 44px; padding: 4px 18px; border-radius: 10px; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.public-tabs button[aria-current] { background: var(--primary); color: #fff; }
+.public-tabs button:disabled { opacity: .5; cursor: not-allowed; }
 .public main { display: grid; align-content: start; gap: 24px; width: 100%; max-width: 1088px; margin-inline: auto; padding: 32px 24px; }
 .public main::before { content: none; }
 .public main:has(.public-card) { align-content: center; }
@@ -410,6 +415,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* ---- Attendance ---- */
 .toolbar .day-pick { width: auto; }
+.add-designation { display: flex; min-height: 32px; margin-left: -8px; padding-block: 2px; font-size: 13px; }
 .register + .register { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .register p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
 .register ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; }
@@ -618,6 +624,10 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) {
   .public-bar { min-height: 64px; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px; }
   .public .brand .tree-logo { width: 52px; }
+  .has-tabs .public-label { display: block; }
+  .public-tabs { position: fixed; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: 1fr 1fr; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); border-radius: 0; background: var(--card); }
+  .public-tabs button { justify-content: center; min-height: 48px; border-radius: 14px; }
+  .has-tabs footer { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   .public main { gap: 16px; padding: 16px; }
   .public main:has(.public-card) { align-content: start; }
   .public-card { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 10px; border-radius: 28px; }

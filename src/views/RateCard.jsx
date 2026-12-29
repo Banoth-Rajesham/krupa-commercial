@@ -53,7 +53,7 @@ function ShareRates({ notify }) {
       </div>
       <p className={`note ${local ? 'note-warning' : ''}`}>{local
         ? 'This link works only on this computer. Open your online website to get the link for technicians.'
-        : 'Anyone with this link can read the rates without signing in. They cannot change them or see anything else.'}</p>
+        : 'Anyone with this link can read the rates without signing in. They cannot change them or see anything else. Technicians also have the rate card inside their own attendance link.'}</p>
     </section>
   );
 }
