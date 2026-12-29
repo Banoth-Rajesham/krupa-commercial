@@ -23,7 +23,7 @@ export default function StoreLetter({ notify }) {
   const [unsure, setUnsure] = useState(new Set());
   const [hidden, setHidden] = useState(new Set());
   const [renumber, setRenumber] = useState(true);
-  const [stamp, setStamp] = useState(true);
+  const [stamp, setStamp] = useState(false);
   const [letter, setLetter] = useState(() => ({ ...LETTER, date: showDate(todayStr()) }));
   const [working, setWorking] = useState('');
   const reading = useRef(0);
@@ -184,9 +184,10 @@ export default function StoreLetter({ notify }) {
                 <label><input type="radio" name="numbering" checked={!renumber} onChange={() => setRenumber(false)} /> Same as the Excel and tags</label>
               </fieldset>
               <fieldset className="columns">
-                <legend>Signature</legend>
-                <label><input type="checkbox" checked={stamp} onChange={e => setStamp(e.target.checked)} /> Print the stamp</label>
+                <legend>Stamp and signature</legend>
+                <label><input type="checkbox" checked={stamp} onChange={e => setStamp(e.target.checked)} /> Print the stamp from the website</label>
               </fieldset>
+              {!stamp && <p className="note">The letter has an empty place for your own round stamp and signature.</p>}
               <div className="actions">
                 <Button variant="primary" icon={Download} onClick={saveLetter} disabled={!picked.size || working === 'letter'}>{working === 'letter' ? 'Preparing…' : 'Download letter PDF'}</Button>
                 <Button icon={FileSpreadsheet} onClick={saveExcel} disabled={!picked.size || working === 'excel'}>Download short Excel</Button>

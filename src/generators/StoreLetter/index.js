@@ -7,7 +7,7 @@ import { loadStamp } from '../stamp';
 
 // The free space on the letter pad, between its two lines, in millimetres
 const PAD = { left: 18.2, right: 191.8, top: 56, bottom: 261 };
-const SIGN_HEIGHT = 48;
+const SIGN_HEIGHT = 53; // leaves room for a real 38 mm stamp and a signature by hand
 
 // The letter pad itself is the background, so the letter always looks like the letter pad file.
 let padPicture;
@@ -131,8 +131,8 @@ export async function generateStoreLetter({ date, to, subject, message, columns,
   write(`Total parts: ${rows.length}`, PAD.left, y + 7, { style: 'bold' });
   const middle = PAD.right - 27;
   write(`For ${BUSINESS.name}`, middle, y + 7, { style: 'bold', align: 'center' });
-  if (stampImage) doc.addImage(stampImage, 'PNG', middle - 16, y + 8.5, 32, 32, 'stamp', 'FAST');
-  write('Authorized Signature', middle, y + 45, { size: 10.5, align: 'center' });
+  if (stampImage) doc.addImage(stampImage, 'PNG', middle - 16, y + 11.5, 32, 32, 'stamp', 'FAST');
+  write('Authorized Signature', middle, y + 50, { size: 10.5, align: 'center' });
 
   const pages = doc.getNumberOfPages();
   if (pages > 1) for (let n = 1; n <= pages; n++) {
