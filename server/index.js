@@ -108,6 +108,10 @@ app.get('/api/links', list('links', 'asc'));
 app.put('/api/links/:id', save('links'));
 app.delete('/api/links/:id', remove('links'));
 
+app.get('/api/notes', list('notes', 'desc'));
+app.put('/api/notes/:id', save('notes'));
+app.delete('/api/notes/:id', remove('notes'));
+
 app.put('/api/rates/:id', save('rates'));
 app.delete('/api/rates/:id', remove('rates'));
 

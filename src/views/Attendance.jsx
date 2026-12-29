@@ -3,8 +3,8 @@ import { Copy, Eye, FileSpreadsheet, LocateFixed, MapPin, MessageCircle, Pause, 
 import { apiRequest, jsonRequest } from '../api';
 import { BUSINESS } from '../business';
 import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
+import FacePhoto from '../components/FacePhoto';
 import { dayPay, holidayName, isPaid, monthRegister, salaryOf, statusOf } from '../lib/attendance';
-import { faceFromFile } from '../lib/face';
 import { attendanceSheet, excelFile, saveFile } from '../lib/files';
 import { fromIso } from '../lib/gst';
 import { findPlace, showTime } from '../lib/place';
@@ -23,17 +23,18 @@ const DESIGNATIONS = ['Technician', 'Senior technician', 'Helper', 'Supervisor',
 function TechnicianPanel({ technician, used, onSave, onClose }) {
   const [name, setName] = useState(technician?.name || '');
   const [designation, setDesignation] = useState(technician?.designation || '');
-  const [file, setFile] = useState(null);
+  const [face, setFace] = useState(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
   const submit = async e => {
     e.preventDefault();
+    if (!face && !technician?.hasFace) { setProblem('Take or choose a face photo first.'); return; }
     setBusy(true);
     setProblem('');
     try {
-      const face = file ? await faceFromFile(file) : undefined;
-      await onSave(technician?.id || crypto.randomUUID(), { name: name.trim(), designation: designation.trim(), face });
+      await onSave(technician?.id || crypto.randomUUID(), { name: name.trim(), designation: designation.trim(), face: face ?? undefined });
       onClose();
     } catch (error) {
       setProblem(error.message);
@@ -43,13 +44,13 @@ function TechnicianPanel({ technician, used, onSave, onClose }) {
 
   return (
     <Modal kind="panel" title={technician ? 'Edit technician' : 'Add technician'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="technician-form" disabled={busy}>{busy ? 'Reading the face…' : 'Save'}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="technician-form" disabled={busy || checking}>{busy ? 'Saving…' : checking ? 'Checking the face…' : 'Save'}</Button></>}>
       <form id="technician-form" className="fields" onSubmit={submit}>
         <Field label="Name" className="wide" required pattern=".*\S.*" value={name} onChange={e => setName(e.target.value)} />
         <Field label="Designation" className="wide" maxLength="60" list="designations" autoComplete="off" placeholder="Technician" hint="Choose one or type your own" value={designation} onChange={e => setDesignation(e.target.value)} />
         <datalist id="designations">{[...new Set([...DESIGNATIONS, ...used])].map(d => <option key={d} value={d} />)}</datalist>
-        <Field label={technician?.hasFace ? 'New face photo (only to replace the old one)' : 'Face photo'} className="wide" type="file" accept="image/*" required={!technician?.hasFace}
-          hint="One clear photo from the front, without a cap, mask or sunglasses" error={problem} onChange={e => { setFile(e.target.files[0] || null); setProblem(''); }} />
+        <FacePhoto label={technician?.hasFace ? 'New face photo (only to replace the old one)' : 'Face photo'} error={problem}
+          onFace={(found, reading) => { setFace(found); setChecking(reading); setProblem(''); }} />
       </form>
     </Modal>
   );

@@ -94,8 +94,8 @@ export function Modal({ title, kind = 'dialog', onClose, children, footer }) {
     if (pull.current === null) return;
     const far = e.type === 'pointerup' && e.clientY - pull.current > 100;
     pull.current = null;
+    ref.current.style.translate = '';
     if (far) onClose();
-    else ref.current.style.translate = '';
   };
 
   return (

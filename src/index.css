@@ -413,6 +413,17 @@ tbody tr:last-child td { border-bottom: 0; }
 .chips button { flex: none; min-height: 44px; padding: 4px 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); font-size: 14px; font-weight: 600; }
 .chips button[aria-pressed=true] { border-color: var(--primary); background: var(--primary); color: #fff; }
 
+/* ---- Notes ---- */
+.notes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.notes > li { display: grid; align-content: start; gap: 12px; padding: 12px 8px 16px 16px; border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 12px; }
+.notes-head { display: flex; align-items: flex-start; }
+.notes-head > div { flex: 1; padding-top: 8px; overflow-wrap: anywhere; }
+.notes-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-right: 8px; padding: 8px 12px; border-radius: 8px; background: var(--page); overflow-wrap: anywhere; }
+.notes-person svg { vertical-align: -3px; }
+.notes-body { max-height: 240px; margin-right: 8px; overflow-y: auto; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-total { color: var(--muted); font-size: 14px; }
+.notes-total strong { margin-left: 4px; color: var(--ink); font-size: 18px; }
+
 /* ---- Attendance ---- */
 .toolbar .day-pick { width: auto; }
 .add-designation { display: flex; min-height: 32px; margin-left: -8px; padding-block: 2px; font-size: 13px; }
@@ -431,6 +442,15 @@ tbody tr:last-child td { border-bottom: 0; }
 .holidays { list-style: none; margin-top: 24px; padding: 0; }
 .holidays li { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
 .check-in { display: grid; align-content: center; justify-items: center; gap: 20px; padding: 24px; text-align: center; }
+.face-photo { display: grid; gap: 12px; }
+.face-photo-label { font-size: 14px; font-weight: 500; }
+.face-photo .note { margin: 0; }
+.face-photo .note svg { vertical-align: -3px; }
+.note-good { color: var(--success); font-weight: 600; }
+.photo-frame { position: relative; overflow: hidden; width: min(100%, 264px); aspect-ratio: 1; border-radius: 16px; background: var(--ink); }
+.photo-frame video, .photo-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.photo-frame.is-mirror video { transform: scaleX(-1); }
+.photo-frame .icon-btn { position: absolute; right: 8px; bottom: 8px; background: #fff; color: var(--ink); }
 .face-circle { position: relative; width: min(100%, 280px); aspect-ratio: 1; border-radius: 50%; border: 8px solid var(--line); background: var(--ink); transition: border-color .2s, box-shadow .2s; }
 .face-circle video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; transform: scaleX(-1); }
 .face-circle svg { position: absolute; right: 0; bottom: 0; padding: 4px; border-radius: 50%; background: #fff; color: #1fa35c; }

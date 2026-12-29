@@ -22,6 +22,7 @@ import Attendance from './views/Attendance';
 import RateCard from './views/RateCard';
 import StoreLetter from './views/StoreLetter';
 import LetterPad from './views/LetterPad';
+import Notes from './views/Notes';
 import Settings from './views/Settings';
 import Login from './views/Login';
 import More from './views/More';
@@ -370,6 +371,7 @@ export default function App() {
           {route === 'store-letter' && <StoreLetter notify={notify} />}
           {(route === 'rate-card' || rateCard) && <RateCard key={route} card={rateCard} rates={rates} onSave={saveRate} onDelete={remove(setRates, 'rates')} notify={notify} />}
           {route === 'attendance' && <Attendance notify={notify} />}
+          {route === 'notes' && <Notes notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
         </div>
       </main>

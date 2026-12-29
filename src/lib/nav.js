@@ -1,4 +1,4 @@
-import { BadgeIndianRupee, BookOpenText, ClipboardList, FileText, House, LayoutGrid, PackageCheck, ScanFace, ScrollText, Settings as SettingsIcon, ShoppingBag, Stamp, Tag } from 'lucide-react';
+import { BadgeIndianRupee, BookOpenText, ClipboardList, FileText, House, LayoutGrid, NotebookPen, PackageCheck, ScanFace, ScrollText, Settings as SettingsIcon, ShoppingBag, Stamp, Tag } from 'lucide-react';
 import { RATE_CARDS } from './rates';
 
 // "group" is the heading on the phone's More screen.
@@ -15,6 +15,7 @@ export const NAV = [
   { key: 'rate-card', label: 'Rate card', icon: BadgeIndianRupee, group: 'Service' },
   ...RATE_CARDS.map(card => ({ key: card.route, label: card.title, icon: card.icon, group: 'Service', sub: true })),
   { key: 'attendance', label: 'Attendance', icon: ScanFace, group: 'Business' },
+  { key: 'notes', label: 'Notes', icon: NotebookPen, group: 'Business' },
   { key: 'business', label: 'Settings', icon: SettingsIcon, group: 'Business' },
 ];
 

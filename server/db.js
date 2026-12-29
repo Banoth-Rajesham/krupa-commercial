@@ -14,6 +14,7 @@ const TABLES = {
     columns: ['id', 'type', 'month', 'gstin', 'name', 'invoiceNo', 'date', 'hsn', 'rate', 'taxableValue', 'cgst', 'sgst', 'igst', 'totalValue'],
   },
   links: { key: ['id'], columns: ['id', 'name', 'detail', 'url', 'username', 'password'] },
+  notes: { key: ['id'], columns: ['id', 'title', 'body', 'person', 'amount', 'day'] },
   rates: { key: ['id'], columns: ['id', 'card', 'name', 'city'] },
   ecom_bills: {
     key: ['id'],
@@ -63,6 +64,10 @@ const SCHEMA = `
     id text primary key, name text not null, detail text, url text not null, username text, password text,
     "createdAt" timestamptz not null default now()
   );
+  create table if not exists notes (
+    id text primary key, title text not null, body text, person text, amount numeric, day text,
+    "createdAt" timestamptz not null default now()
+  );
   do $$ begin
     if to_regclass('rates') is null then
       create table rates (
@@ -78,6 +83,7 @@ const SCHEMA = `
   alter table ca_bills enable row level security;
   alter table ecom_bills enable row level security;
   alter table links enable row level security;
+  alter table notes enable row level security;
   alter table rates enable row level security;
   alter table drafts enable row level security;
 `;
