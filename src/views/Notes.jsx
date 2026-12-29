@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2, User } from 'lucide-react';
 import { apiRequest, jsonRequest } from '../api';
-import { Button, Confirm, Empty, Field, Modal, PageHeader } from '../components/ui';
+import { Button, LongList, Confirm, Empty, Field, Modal, PageHeader } from '../components/ui';
 import { fromIso, money, toIso, todayStr } from '../lib/gst';
 
 // Suggestions only. Any other title can be typed.
@@ -101,8 +101,8 @@ export default function Notes({ notify }) {
             {paid.length > 0 && <p className="notes-total">{words.length ? 'Total found' : 'Total of all amounts'} <strong>{money(paid.reduce((sum, n) => sum + Number(n.amount), 0))}</strong></p>}
           </div>
           {shown.length ? (
-            <ul className="notes">
-              {shown.map(n => (
+            <LongList key={query} items={shown}>{part => <ul className="notes">
+              {part.map(n => (
                 <li key={n.id}>
                   <div className="notes-head">
                     <div><h3>{n.title}</h3><span className="sub">{fromIso(n.day || '')}</span></div>
@@ -113,7 +113,7 @@ export default function Notes({ notify }) {
                   {n.body && <p className="notes-body">{n.body}</p>}
                 </li>
               ))}
-            </ul>
+            </ul>}</LongList>
           ) : <Empty title={notes.length ? `No notes match "${query}"` : 'No notes yet'}>{!notes.length && <p>Write your first one and it will appear here.</p>}</Empty>}
         </section>
       )}

@@ -6,11 +6,18 @@ const { SCHEMA, createPool, prepareTables, saveRecord } = require('./db');
 const { LOGIN_SCHEMA, requireSetup, requireLogin, login, logout } = require('./auth');
 const { ATTENDANCE_SCHEMA, attendance } = require('./attendance');
 
+const { backup } = require('./backup');
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 const DATABASE_URL = process.env.DATABASE_URL;
 
 app.disable('x-powered-by');
+// Other websites may not change anything here, even while this server runs without a password on your own computer.
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.headers['sec-fetch-site'] === 'cross-site') return res.status(403).json({ error: 'Not allowed.' });
+  return next();
+});
 app.use(express.json({ limit: '4mb' }));
 app.use('/api', (req, res, next) => {
   // On your own computer there is no password, so only pages opened from this computer may use the server.
@@ -74,6 +81,7 @@ const staff = attendance(() => pool);
 app.post('/api/attendance/open', staff.open);
 app.post('/api/attendance/place', staff.place);
 app.post('/api/attendance/check-in', staff.checkIn);
+app.get('/api/backup', backup(() => pool)); // checks its own key
 app.use('/api', requireLogin); // everything below needs a signed-in user
 
 const list = (table, order) => async (req, res) => {
@@ -136,11 +144,12 @@ app.get('/api/draft', async (req, res) => {
   res.json(rows[0]?.data ?? null);
 });
 app.post('/api/draft', async (req, res) => {
+  if (!Array.isArray(req.body?.items)) return res.status(400).json({ error: 'The draft is not complete.' });
   await pool.query(
     `insert into drafts (key, data) values ('invoice_draft', $1) on conflict (key) do update set data = excluded.data`,
     [JSON.stringify(req.body)]
   );
-  res.json({ message: 'Draft saved' });
+  return res.json({ message: 'Draft saved' });
 });
 
 // The last GST status someone looked up and saved on the Settings page

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 const PHONE = window.matchMedia('(max-width: 600px)'); // same as in index.css
@@ -56,6 +56,19 @@ export function Stats({ items }) {
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
       ))}
     </dl>
+  );
+}
+
+// Shows a long list in parts, because drawing thousands of rows at once freezes a phone.
+const PART = 50;
+export function LongList({ items, children }) {
+  const [count, setCount] = useState(PART);
+  const left = items.length - count;
+  return (
+    <>
+      {children(items.slice(0, count))}
+      {left > 0 && <div className="show-more"><Button onClick={() => setCount(count + PART)}>{`Show more (${left} left)`}</Button></div>}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Eye, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
+import { Button, Confirm, Empty, Field, LongList, Modal, PageHeader, Stats, Tabs } from '../components/ui';
 import { billGst, fromIso, gstinProblem, isInterState, money, monthOf, monthOrder, showDate, splitTax, toIso, todayStr } from '../lib/gst';
 import { excelFile, ledgerSheet, saveFile } from '../lib/files';
 import { readFile, readLedgerBill } from '../lib/extract';
@@ -142,11 +142,11 @@ export default function Ledger({ bills, sellerGstin, onSave, onDelete, notify })
           <Button icon={Plus} onClick={() => setPanel({})}>{type === 'Sales' ? 'Add sale' : 'Add purchase'}</Button>
         </div>
         {shown.length ? (
-          <div className="table-wrap">
+          <LongList key={`${type} ${month}`} items={shown}>{part => <div className="table-wrap">
             <table className="stack">
               <thead><tr><th>{party}</th><th>Invoice</th><th>Date</th><th className="num">Taxable</th><th className="num">CGST</th><th className="num">SGST</th><th className="num">IGST</th><th className="num">Total</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {shown.map(b => (
+                {part.map(b => (
                   <tr key={b.id}>
                     <td data-label={party}><strong>{b.name}</strong><span className="sub">{b.gstin || 'No GSTIN'}</span></td>
                     <td data-label="Invoice">{b.invoiceNo || '-'}</td>
@@ -164,7 +164,7 @@ export default function Ledger({ bills, sellerGstin, onSave, onDelete, notify })
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}</LongList>
         ) : <Empty title={`No ${type === 'Sales' ? 'sales' : 'purchases'} ${month === 'all' ? 'yet' : `in ${month}`}`}>
               <p>{type === 'Sales' ? 'Saved invoices and work orders are added here automatically.' : 'Add your supplier bills so your CA can claim the credit.'}</p>
             </Empty>}

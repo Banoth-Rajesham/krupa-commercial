@@ -113,7 +113,8 @@ function createPool(address) {
     connectionString: url,
     ssl: sslFor(url),
     max: 5,
-    connectionTimeoutMillis: 20000,
+    connectionTimeoutMillis: 10000,
+    query_timeout: 15000, // a stuck question to the database is given up instead of blocking everyone else
     // Opening a connection to Supabase takes about a second, so keep them open between requests.
     idleTimeoutMillis: hosted ? 10 * 1000 : 10 * 60 * 1000,
     keepAlive: true,
@@ -127,11 +128,11 @@ function createPool(address) {
       return await pool.query(...args);
     } catch (err) {
       const fromPostgres = /^[0-9A-Z]{5}$/.test(err.code || '') && err.severity;
-      if (fromPostgres) throw err;
+      if (fromPostgres || err.message === 'Query read timeout') throw err;
       return pool.query(...args);
     }
   };
-  return { query };
+  return { query, connect: () => pool.connect() };
 }
 
 const toColumn = (name, value) => {

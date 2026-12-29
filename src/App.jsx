@@ -9,6 +9,7 @@ import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoi
 import { buildPdf, pdfName, saveFile } from './lib/files';
 import { useTimer } from './lib/timer';
 import { Button, Confirm, Modal } from './components/ui';
+import PageGuard from './components/PageGuard';
 import PdfPreview from './components/PdfPreview';
 import SideBar, { SideMenu } from './components/SideBar';
 import { AppBar, NewSheet, TabBar } from './components/PhoneApp';
@@ -35,7 +36,7 @@ const readRoute = () => {
 };
 const go = route => { window.location.hash = route; };
 
-const cleanDraft = draft => ({ ...DEFAULT_DETAILS, supply: 'auto', addToLedger: true, ...draft, customerAddress: removeCustomerAddressGstin(draft.customerAddress) });
+const cleanDraft = draft => ({ ...DEFAULT_DETAILS, supply: 'auto', addToLedger: true, ...draft, customerAddress: removeCustomerAddressGstin(draft.customerAddress), items: draft.items.filter(item => item && typeof item === 'object') });
 
 function readLocal(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -313,7 +314,13 @@ export default function App() {
   const status = editorType && isSaved(editorType) ? { text: 'Saved', tone: 'saved' } : { text: 'Not saved yet', tone: 'draft' };
 
   const signOut = async () => {
-    await apiRequest('logout', { method: 'POST' }).catch(() => {});
+    try {
+      await apiRequest('logout', { method: 'POST' });
+    } catch (error) {
+      notify(`You are still signed in. ${error.message}`, 'error');
+      return;
+    }
+    try { localStorage.removeItem('ecom_bills'); } catch { /* storage is optional */ } // buyers' details, loaded again after signing in
     window.location.reload();
   };
   const connection = <p className={`connection ${api.status}`} role="status">{{ connected: 'Connected', checking: 'Connecting…', error: 'Not connected' }[api.status]}</p>;
@@ -358,6 +365,7 @@ export default function App() {
             </div>
           )}
 
+          <PageGuard key={route}>
           {route === 'home' && <Home timer={timer} history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'more' && <More status={connection} onSignOut={import.meta.env.PROD ? signOut : undefined} />}
           {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} onMakeInvoice={makeInvoice} />}
@@ -373,6 +381,7 @@ export default function App() {
           {route === 'attendance' && <Attendance notify={notify} />}
           {route === 'notes' && <Notes notify={notify} />}
           {route === 'business' && <Settings doc={doc} onChange={changeDoc} notify={notify} />}
+          </PageGuard>
         </div>
       </main>
 

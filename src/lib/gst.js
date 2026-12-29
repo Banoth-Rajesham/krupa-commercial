@@ -11,7 +11,9 @@ export const STATES = {
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const num = v => Number(v) || 0;
 
-export const money = v => `₹${num(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Made once, because making it again for every amount is slow in long lists.
+const AMOUNT = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = v => `₹${AMOUNT.format(num(v))}`;
 
 // Returns '' when the GSTIN is valid or empty, otherwise what is wrong with it.
 export function gstinProblem(value) {

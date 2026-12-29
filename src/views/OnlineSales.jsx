@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Eye, FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
+import { Button, Confirm, Empty, Field, LongList, Modal, PageHeader, Stats, Tabs } from '../components/ui';
 import { STATES, billGst, fromIso, homeState, money, showDate, splitTax, toIso, todayStr } from '../lib/gst';
 import { excelFile, onlineSalesSheet, saveFile } from '../lib/files';
 import SheetPreview from '../components/SheetPreview';
@@ -81,11 +81,11 @@ export default function OnlineSales({ sales, sellerGstin, onSave, onDelete, noti
           <Button icon={Plus} onClick={() => setPanel({})}>Add sale</Button>
         </div>
         {shown.length ? (
-          <div className="table-wrap">
+          <LongList key={platform} items={shown}>{part => <div className="table-wrap">
             <table className="stack">
               <thead><tr><th>Buyer</th><th>Order</th><th>Date</th><th>State</th><th className="num">Before GST</th><th className="num">CGST</th><th className="num">SGST</th><th className="num">IGST</th><th className="num">Total</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {shown.map(b => (
+                {part.map(b => (
                   <tr key={b.id}>
                     <td data-label="Buyer"><strong>{b.beneficiaryName}</strong><span className="sub">{b.buyerInvoiceId}</span></td>
                     <td data-label="Order">{b.orderId || '-'}</td>
@@ -104,7 +104,7 @@ export default function OnlineSales({ sales, sellerGstin, onSave, onDelete, noti
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}</LongList>
         ) : <Empty title={`No ${platform} sales yet`}><p>Add an order to include it in the {platform} export.</p></Empty>}
       </section>
 
