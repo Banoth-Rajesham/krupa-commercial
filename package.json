@@ -21,6 +21,7 @@
     "react-dom": "^19.2.5",
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0",
+    "three": "^0.188.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

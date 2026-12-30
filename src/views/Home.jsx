@@ -1,6 +1,6 @@
 import { ArrowRight, FolderOpen, Plus, Trash2 } from 'lucide-react';
-import picture from '../assets/service.svg';
 import { Button, Empty, Stats } from '../components/ui';
+import ServiceScene from '../components/ServiceScene';
 import HeroText from '../components/HeroText';
 import QuickLinks from '../components/QuickLinks';
 import Calendar from '../components/Calendar';
@@ -36,7 +36,7 @@ export default function Home({ history, caBills, onlineSales, draftOpen, draftRo
           <p>{date}</p>
           <HeroText />
         </div>
-        <img src={picture} width="520" height="256" alt="" />
+        <ServiceScene />
         <div className="actions">
           <Button variant="primary" icon={Plus} onClick={onNew}>New invoice</Button>
           <Button icon={Plus} onClick={onNewQuotation}>New quotation</Button>
