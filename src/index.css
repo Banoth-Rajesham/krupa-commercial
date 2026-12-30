@@ -364,6 +364,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .rate-list header small { font-size: 13px; color: var(--muted); }
 
 /* ---- Pages shared as a link ---- */
+.public main:has(.shared-quotation) { align-content: center; justify-items: center; }
+.shared-quotation { display: grid; gap: 24px; width: min(520px, 100%); overflow-wrap: anywhere; }
+.shared-quotation h1 { font-size: 28px; }
+.shared-quotation dl { display: grid; gap: 12px; }
+.shared-quotation dl div { display: flex; justify-content: space-between; gap: 16px; }
+.shared-quotation dd { font-weight: 600; text-align: right; }
 .public { display: grid; grid-template-rows: auto 1fr auto; min-height: calc(var(--vh) * 100); background: #f6efeb; }
 .public-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding: 8px max(24px, calc((100% - 1040px) / 2)); background: var(--card); border-bottom: 1px solid var(--line); }
 .public .brand { padding: 0; }
@@ -485,6 +491,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .pdf-pages canvas { width: 100%; height: auto; border: 1px solid var(--line); }
 .send { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 16px; }
 .send .btn { white-space: normal; }
+.customer-link { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.customer-link .share-link { margin-block: 8px 12px; }
 
 /* ---- Sign in ---- */
 .login { display: grid; place-items: center; min-height: calc(var(--vh) * 100); padding: 24px; background: #f6efeb; }

@@ -5,6 +5,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const { SCHEMA, createPool, prepareTables, saveRecord } = require('./db');
 const { LOGIN_SCHEMA, requireSetup, requireLogin, login, logout } = require('./auth');
 const { ATTENDANCE_SCHEMA, attendance } = require('./attendance');
+const { SHARE_SCHEMA, sharing } = require('./share');
 
 const { backup } = require('./backup');
 
@@ -34,7 +35,7 @@ function connect() {
   ready ??= (async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is missing from server/.env.');
     pool ??= createPool(DATABASE_URL);
-    await prepareTables(pool, SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA);
+    await prepareTables(pool, SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA + SHARE_SCHEMA);
     console.log('Supabase connected.');
   })().catch(err => { ready = null; throw err; });
   return ready;
@@ -81,6 +82,10 @@ const staff = attendance(() => pool);
 app.post('/api/attendance/open', staff.open);
 app.post('/api/attendance/place', staff.place);
 app.post('/api/attendance/check-in', staff.checkIn);
+// Customers open their quotation with the secret code in its link.
+const shared = sharing(() => pool);
+app.get('/api/shared/:token', shared.details);
+app.get('/api/shared/:token/pdf', shared.pdf);
 app.get('/api/backup', backup(() => pool)); // checks its own key
 app.use('/api', requireLogin); // everything below needs a signed-in user
 
@@ -100,9 +105,12 @@ app.get('/api/history', list('history', 'desc'));
 app.put('/api/history/:id', save('history'));
 // A quotation and an invoice can have the same number, so the type is needed too.
 app.delete('/api/history/:type/:id', async (req, res) => {
+  if (req.params.type === 'Quotation') await shared.forget(req.params.id);
   await pool.query('delete from history where type = $1 and id = $2', [req.params.type, req.params.id]);
   res.json({ message: 'Deleted successfully' });
 });
+
+app.put('/api/quotations/:id/link', express.raw({ type: 'application/pdf', limit: '4mb' }), shared.share);
 
 app.get('/api/cabills', list('ca_bills', 'asc'));
 app.put('/api/cabills/:id', save('ca_bills'));

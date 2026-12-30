@@ -7,6 +7,9 @@ export const BUSINESS = {
   stampUrl: '/api/stamp', // behind the sign-in, so nobody else can copy the stamp,
 };
 
+// The online address, used for customers' links that are made on your own computer.
+export const WEBSITE = 'https://krupa-commercial.vercel.app';
+
 export const DEFAULT_DETAILS = {
   fromPhone: '7674902277, 9182874261',
   fromEmail: 'Krupaenterprisess777@gmail.com',

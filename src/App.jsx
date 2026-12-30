@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
+import { Copy, Download, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
 import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
@@ -7,6 +7,7 @@ import { NAV } from './lib/nav';
 import { RATE_CARDS } from './lib/rates';
 import { blankDocument, daysFromToday, documentTotals, money, monthOf, nextInvoiceNo, normaliseOnlineSale, removeCustomerAddressGstin, sameDocument, todayStr } from './lib/gst';
 import { buildPdf, pdfName, saveFile } from './lib/files';
+import { onThisComputer, shareQuotation } from './lib/share';
 import { useTimer } from './lib/timer';
 import { Button, Confirm, Modal } from './components/ui';
 import PageGuard from './components/PageGuard';
@@ -304,6 +305,13 @@ export default function App() {
     }
   };
 
+  const shareRecord = record => setSavedDialog({ type: record.type, doc: record.data, total: record.amount, sharing: true });
+  // The customer gets the saved copy, so an unsaved quotation is saved first. The window after saving shows its link.
+  const shareDraft = () => {
+    if (isSaved('Quotation')) shareRecord(history.find(h => h.type === 'Quotation' && h.id === doc.invoiceNo));
+    else requestSave('Quotation');
+  };
+
   const current = editorType ? DOC_TYPES[editorType].list : route;
   const pageTitle = editorType ? DOC_TYPES[editorType].title : NAV.find(item => item.key === route)?.label || 'More';
   // Goes to the page before, or to the list or menu above this page when it was opened directly.
@@ -368,10 +376,10 @@ export default function App() {
           <PageGuard key={route}>
           {route === 'home' && <Home timer={timer} history={history} caBills={caBills} onlineSales={onlineSales} draftOpen={unsaved} draftRoute={`#${DOC_TYPES[kindOf(doc)].route}`} invoiceNo={doc.invoiceNo} keptDrafts={keptDrafts} onOpenKept={openKept} onDeleteKept={draft => setKeptDrafts(list => list.filter(d => d !== draft))} loading={api.status === 'checking'} onNew={() => startNew('GST')} onNewQuotation={() => startNew('Quotation')} links={links} onSaveLink={saveLink} onDeleteLink={remove(setLinks, 'links')} notify={notify} onOpen={openRecord} onDownload={downloadRecord} />}
           {route === 'more' && <More status={connection} onSignOut={import.meta.env.PROD ? signOut : undefined} />}
-          {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} onMakeInvoice={makeInvoice} />}
+          {route === 'quotations' && <Documents key="QT" type="Quotation" history={history} onNew={() => startNew('Quotation')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} onMakeInvoice={makeInvoice} onShare={shareRecord} />}
           {route === 'invoices' && <Documents key="GST" type="GST" history={history} onNew={() => startNew('GST')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
           {route === 'work-orders' && <Documents key="WO" type="WorkOrder" history={history} onNew={() => startNew('WorkOrder')} onOpen={openRecord} onDownload={downloadRecord} onDelete={requestDelete} />}
-          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} />}
+          {editorType && <Editor key={editorType} type={editorType} doc={doc} totals={totals} status={status} saving={saving} customers={[...history.map(h => h.data).filter(Boolean), ...KNOWN_CUSTOMERS]} ledgerEntry={ledgerEntry} onChange={changeDoc} onNew={() => startNew(editorType)} onSave={() => requestSave(editorType)} onPreview={() => setPreview({ type: editorType, doc })} onDownload={() => downloadDraft(editorType)} onMakeInvoice={() => makeInvoice(doc)} onShare={shareDraft} />}
           {route === 'ledger' && <Ledger bills={caBills} sellerGstin={doc.fromGstn} onSave={saveBill} onDelete={remove(setCaBills, 'cabills')} notify={notify} />}
           {route === 'online-sales' && <OnlineSales sales={onlineSales} sellerGstin={doc.fromGstn} onSave={saveSale} onDelete={remove(setRawSales, 'ecombills')} notify={notify} />}
           {route === 'letter-pad' && <LetterPad />}
@@ -400,23 +408,62 @@ const canShareFiles = () => {
   try { return Boolean(navigator.canShare?.({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] })); } catch { return false; }
 };
 
-function SavedDialog({ type, doc, total, onDownload, onShare, onNew, onClose }) {
+// Shown after saving, and when a saved quotation is shared again ("sharing"). A quotation also gets a link for the customer.
+function SavedDialog({ type, doc, total, sharing, onDownload, onShare, onNew, onClose }) {
+  const isQuote = type === 'Quotation';
+  const [link, setLink] = useState({ status: isQuote ? 'loading' : 'none' });
+  const [copied, setCopied] = useState('');
+  const makeLink = useCallback(() => shareQuotation(doc).then(
+    url => setLink({ status: 'ready', url }),
+    error => { console.error('Making the link failed:', error); setLink({ status: 'failed', error: error.message }); },
+  ), [doc]);
+  // Saving always renews the PDF behind the link, so a customer never sees old prices.
+  useEffect(() => { if (isQuote) makeLink(); }, [isQuote, makeLink]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopied('Link copied');
+    } catch {
+      setCopied('Select the link and copy it');
+    }
+  };
+
   const word = DOC_TYPES[type].title;
-  const text = `Hello ${doc.customerName},\n\n${word} ${doc.invoiceNo} from ${BUSINESS.displayName}.\nTotal: ${money(total)}${type === 'Quotation' && doc.validUntil ? `\nValid until: ${doc.validUntil}` : ''}`;
+  const waiting = link.status === 'loading';
+  const text = `Hello ${doc.customerName},\n\n${word} ${doc.invoiceNo} from ${BUSINESS.displayName}.\nTotal: ${money(total)}${isQuote && doc.validUntil ? `\nValid until: ${doc.validUntil}` : ''}${link.url ? `\n\nDownload it here:\n${link.url}` : ''}`;
   const phone = String(doc.mobileNo || '').replace(/\D/g, '');
   const whatsapp = `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`;
   const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(doc.customerEmail || '')}&su=${encodeURIComponent(`${word} ${doc.invoiceNo}`)}&body=${encodeURIComponent(text)}`;
+  // A button without an address stays disabled until the link is in the message.
+  const message = address => (waiting ? { disabled: true } : { href: address, target: '_blank', rel: 'noreferrer' });
   return (
-    <Modal title={`${word} ${doc.invoiceNo} saved`} onClose={onClose}
-      footer={<><Button icon={Plus} onClick={onNew}>{`New ${word.toLowerCase()}`}</Button><Button onClick={onClose}>Done</Button></>}>
+    <Modal title={sharing ? `Share ${word.toLowerCase()} ${doc.invoiceNo}` : `${word} ${doc.invoiceNo} saved`} onClose={onClose}
+      footer={<>{!sharing && <Button icon={Plus} onClick={onNew}>{`New ${word.toLowerCase()}`}</Button>}<Button onClick={onClose}>Done</Button></>}>
       <p>{doc.customerName}, <strong>{money(total)}</strong></p>
+      {isQuote && (
+        <div className="customer-link">
+          <h3>Link for the customer</h3>
+          {waiting && <p className="muted" role="status">Making the link…</p>}
+          {link.status === 'failed' && <>
+            <p className="note note-error" role="alert">{`The link was not made. ${link.error}`}</p>
+            <Button onClick={() => { setLink({ status: 'loading' }); makeLink(); }}>Try again</Button>
+          </>}
+          {link.url && <>
+            <p className="share-link">{link.url}</p>
+            <Button icon={Copy} onClick={copy}><span role="status">{copied || 'Copy link'}</span></Button>
+            <p className="note">Anyone with this link can download this quotation without signing in. Deleting the quotation stops the link.</p>
+            {onThisComputer && <p className="note note-warning">You are on your own computer. The link opens on your online website, so it works only if both use the same database.</p>}
+          </>}
+        </div>
+      )}
       <div className="send">
         <Button variant="primary" icon={Download} onClick={onDownload}>Download PDF</Button>
         {canShareFiles() && <Button icon={Share2} onClick={onShare}>Share PDF</Button>}
-        <Button icon={MessageCircle} href={whatsapp} target="_blank" rel="noreferrer">WhatsApp message</Button>
-        <Button icon={Mail} href={gmail} target="_blank" rel="noreferrer">Gmail message</Button>
+        <Button icon={MessageCircle} {...message(whatsapp)}>WhatsApp message</Button>
+        <Button icon={Mail} {...message(gmail)}>Gmail message</Button>
       </div>
-      <p className="muted small">WhatsApp and Gmail open with the message written. Attach the downloaded PDF before you send it.</p>
+      <p className="muted small">{link.url ? 'WhatsApp and Gmail open with the message and the link written.' : 'WhatsApp and Gmail open with the message written. Attach the downloaded PDF before you send it.'}</p>
     </Modal>
   );
 }

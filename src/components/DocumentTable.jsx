@@ -1,9 +1,9 @@
-import { Download, FileCheck, FolderOpen, Trash2 } from 'lucide-react';
+import { Download, FileCheck, FolderOpen, Link, Trash2 } from 'lucide-react';
 import { Button } from './ui';
 import { money, showDate } from '../lib/gst';
 import { DOC_TYPES } from '../lib/docTypes';
 
-export default function DocumentTable({ records, onOpen, onDownload, onDelete, onMakeInvoice, invoicedAs, showType }) {
+export default function DocumentTable({ records, onOpen, onDownload, onDelete, onMakeInvoice, onShare, invoicedAs, showType }) {
   return (
     <div className="table-wrap">
       <table className="stack docs">
@@ -22,6 +22,7 @@ export default function DocumentTable({ records, onOpen, onDownload, onDelete, o
                   {onMakeInvoice && !invoicedAs?.(r) && <Button variant="quiet" icon={FileCheck} onClick={() => onMakeInvoice(r.data)} aria-label={`Make invoice from ${r.id}`}>Make invoice</Button>}
                   <Button variant="quiet" className="row-open" icon={FolderOpen} onClick={() => onOpen(r)} aria-label={`Open ${r.id}`}>Open</Button>
                   <Button variant="quiet" icon={Download} onClick={() => onDownload(r)} aria-label={`Download PDF of ${r.id}`}>PDF</Button>
+                  {onShare && <Button variant="quiet" icon={Link} onClick={() => onShare(r)} aria-label={`Share link of ${r.id}`}>Share</Button>}
                 </> : <span className="muted small">Summary only</span>}
                 {onDelete && <Button variant="quiet" icon={Trash2} onClick={() => onDelete(r)} aria-label={`Delete ${r.id}`}>Delete</Button>}
               </td>

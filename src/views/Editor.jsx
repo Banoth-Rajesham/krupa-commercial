@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, FileCheck, FilePlus2, Plus, Save, Trash2 } from 'lucide-react';
+import { Download, Eye, FileCheck, FilePlus2, Link, Plus, Save, Trash2 } from 'lucide-react';
 import { Button, Field, PageHeader } from '../components/ui';
 import { DOC_TYPES } from '../lib/docTypes';
 import FileDrop from '../components/FileDrop';
@@ -23,7 +23,7 @@ const readPreviewChoice = () => {
   try { return localStorage.getItem('show_preview') !== 'no'; } catch { return true; }
 };
 
-export default function Editor({ type, doc, totals, status, saving, customers, ledgerEntry, onChange, onNew, onSave, onPreview, onDownload, onMakeInvoice }) {
+export default function Editor({ type, doc, totals, status, saving, customers, ledgerEntry, onChange, onNew, onSave, onPreview, onDownload, onMakeInvoice, onShare }) {
   const [problems, setProblems] = useState({});
   const [upload, setUpload] = useState({ busy: false, message: '', failed: false });
   const [downloading, setDownloading] = useState(false);
@@ -106,6 +106,7 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
         description={isQuote ? 'Give the customer your price before the work. It does not count as a sale.' : 'Add the customer and items. GST is calculated for you.'}
       >
         {wide && <label className="switch btn btn-secondary"><input type="checkbox" role="switch" checked={showPreview} onChange={togglePreview} /> Live preview</label>}
+        {isQuote && <Button icon={Link} onClick={() => whenComplete(onShare)} disabled={saving}>Share link</Button>}
         {isQuote && <Button icon={FileCheck} onClick={onMakeInvoice}>Make invoice</Button>}
         <Button icon={FilePlus2} onClick={onNew}>{`New ${word}`}</Button>
       </PageHeader>

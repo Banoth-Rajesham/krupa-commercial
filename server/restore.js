@@ -5,6 +5,7 @@ const path = require('path');
 const { SCHEMA, createPool, prepareTables } = require('./db');
 const { LOGIN_SCHEMA } = require('./auth');
 const { ATTENDANCE_SCHEMA } = require('./attendance');
+const { SHARE_SCHEMA } = require('./share');
 const { TABLES } = require('./backup');
 
 const quote = name => `"${name.replaceAll('"', '""')}"`;
@@ -43,7 +44,7 @@ async function main(file) {
   const { tables } = JSON.parse(fs.readFileSync(file, 'utf8'));
   require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
   const pool = createPool(process.env.DATABASE_URL);
-  await prepareTables(pool, SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA);
+  await prepareTables(pool, SCHEMA + LOGIN_SCHEMA + ATTENDANCE_SCHEMA + SHARE_SCHEMA);
   console.log('Records put back:', await restore(await pool.connect(), tables));
 }
 
