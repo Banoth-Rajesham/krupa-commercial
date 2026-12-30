@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { apiRequest } from '../api';
 import { BUSINESS, DEFAULT_DETAILS } from '../business';
+import AboutUs from '../components/AboutUs';
 import { Button } from '../components/ui';
 import PublicPage from '../components/PublicPage';
 import { money, showDate } from '../lib/gst';
@@ -48,6 +49,7 @@ export default function PublicQuotation() {
         </>}
         <p className="muted small">{`Questions? Call ${BUSINESS.displayName} on ${DEFAULT_DETAILS.fromPhone}.`}</p>
       </section>
+      {quotation && <AboutUs />}
     </PublicPage>
   );
 }

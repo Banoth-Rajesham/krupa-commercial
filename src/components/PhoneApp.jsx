@@ -1,8 +1,12 @@
-import { ChevronLeft, ClipboardList, FileText, Plus, ScrollText, Settings } from 'lucide-react';
+import { ChevronLeft, Plus, Settings } from 'lucide-react';
 import { BUSINESS } from '../business';
 import { TABS, isTab } from '../lib/nav';
 import { Modal } from './ui';
 import TreeLogo from './TreeLogo';
+
+// Microsoft's free Fluent 3D pictures, one for each page. The file has the page's key from lib/nav.js as its name.
+const PICTURES = import.meta.glob('../assets/icons/*.webp', { eager: true, import: 'default' });
+const Picture = ({ name, size }) => <img src={PICTURES[`../assets/icons/${name}.webp`]} alt="" width={size} height={size} />;
 
 // The parts that make the website work like an app on a phone. index.css hides the bars on larger screens.
 export function AppBar({ route, title, onBack }) {
@@ -41,25 +45,22 @@ export function TabBar({ current, onNew }) {
 export function AppGrid({ items }) {
   return (
     <ul className="app-grid">
-      {items.map(({ key, label, icon }) => {
-        const Icon = icon;
-        return <li key={key}><a href={`#${key}`}><span><Icon size={24} aria-hidden="true" /></span>{label}</a></li>;
-      })}
+      {items.map(({ key, label }) => <li key={key}><a href={`#${key}`}><span><Picture name={key} size={44} /></span>{label}</a></li>)}
     </ul>
   );
 }
 
 const CHOICES = [
-  ['GST', 'Invoice', 'Bill a customer with GST', <FileText size={24} aria-hidden="true" />],
-  ['Quotation', 'Quotation', 'Give a price before the work', <ScrollText size={24} aria-hidden="true" />],
-  ['WorkOrder', 'Work order', 'Bill a work order you received', <ClipboardList size={24} aria-hidden="true" />],
+  ['GST', 'Invoice', 'Bill a customer with GST', 'invoices'],
+  ['Quotation', 'Quotation', 'Give a price before the work', 'quotations'],
+  ['WorkOrder', 'Work order', 'Bill a work order you received', 'work-orders'],
 ];
 export function NewSheet({ onPick, onClose }) {
   return (
     <Modal title="Create new" onClose={onClose}>
       <ul className="choices">
-        {CHOICES.map(([type, name, detail, icon]) => (
-          <li key={type}><button type="button" onClick={() => { onClose(); onPick(type); }}>{icon}<span><strong>{name}</strong>{detail}</span></button></li>
+        {CHOICES.map(([type, name, detail, picture]) => (
+          <li key={type}><button type="button" onClick={() => { onClose(); onPick(type); }}><Picture name={picture} size={40} /><span><strong>{name}</strong>{detail}</span></button></li>
         ))}
       </ul>
     </Modal>
