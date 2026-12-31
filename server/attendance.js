@@ -19,6 +19,7 @@ const ATTENDANCE_SCHEMA = `
   );
   alter table technicians add column if not exists salaries jsonb not null default '{}';
   alter table technicians add column if not exists designation text not null default '';
+  alter table attendance add column if not exists manual boolean not null default false;
   create table if not exists holidays (day text primary key, name text not null);
   alter table holidays enable row level security;
   alter table technicians enable row level security;
@@ -52,7 +53,7 @@ function attendance(getDb) {
   // Everything about the technician comes in one question, because each trip to the database takes time.
   async function findTechnician(req) {
     const [technician] = await query(
-      `select t.*, a.at as "checkedInAt", (select data from drafts where key = 'office') as office,
+      `select t.*, a.at as "checkedInAt", a.manual, (select data from drafts where key = 'office') as office,
          (select data from drafts where key = 'attendance_rules') as rules, (select name from holidays where day = $2) as holiday
        from technicians t left join attendance a on a."technicianId" = t.id and a.day = $2 where t.token = $1`,
       [String(req.body?.token ?? ''), today()]
@@ -89,7 +90,7 @@ function attendance(getDb) {
 
   const open = async (req, res) => {
     const technician = await findTechnician(req);
-    res.json({ name: technician.name, designation: technician.designation, checkedInAt: technician.checkedInAt, hasFace: Boolean(technician.face), closed: closedReason(technician) });
+    res.json({ name: technician.name, designation: technician.designation, checkedInAt: technician.checkedInAt, byOffice: Boolean(technician.manual), hasFace: Boolean(technician.face), closed: closedReason(technician) });
   };
 
   const place = async (req, res) => {
@@ -199,10 +200,33 @@ function attendance(getDb) {
     res.json({ message: 'Deleted successfully' });
   };
 
+  const RECORD = `id, "technicianId", name, day, at, lat, lng, accuracy, distance, outside, manual, photo is not null as "hasPhoto"`;
+
+  // For someone who came but could not check in. If they did check in, their own check-in is kept.
+  const markPresent = async (req, res) => {
+    const { id, day } = req.params;
+    if (!isDay(day) || day > today()) throw fail(400, 'Choose today or an earlier day.');
+    await query(
+      `insert into attendance (id, "technicianId", name, day, manual)
+       select $1, id, name, $3, true from technicians where id = $2 and to_char("createdAt" at time zone 'Asia/Kolkata', 'YYYY-MM-DD') <= $3
+       on conflict ("technicianId", day) do nothing`,
+      [crypto.randomUUID(), id, day]
+    );
+    const [saved] = await query(`select ${RECORD} from attendance where "technicianId" = $1 and day = $2`, [id, day]);
+    if (!saved) throw fail(404, 'This technician was not in the team on that day.');
+    res.json(saved);
+  };
+
+  // Only what the office marked can be undone, never a check-in with a face.
+  const undoPresent = async (req, res) => {
+    await query('delete from attendance where "technicianId" = $1 and day = $2 and manual', [req.params.id, req.params.day]);
+    res.json({ message: 'Deleted successfully' });
+  };
+
   const month = async (req, res) => {
     if (!/^\d{4}-\d{2}$/.test(req.query.month)) throw fail(400, 'Choose a month.');
     res.json(await query(
-      `select id, "technicianId", name, day, at, lat, lng, accuracy, distance, outside, photo is not null as "hasPhoto"
+      `select ${RECORD}
        from attendance where day like $1 order by at`, [`${req.query.month}-%`]
     ));
   };
@@ -213,7 +237,7 @@ function attendance(getDb) {
     res.type('jpeg').send(Buffer.from(found.photo.split(',')[1], 'base64'));
   };
 
-  return { open, place, checkIn, team, saveTechnician, allowOutside, saveSalary, removeTechnician, saveOffice, saveRules, saveHoliday, removeHoliday, month, photo };
+  return { open, place, checkIn, team, saveTechnician, allowOutside, saveSalary, removeTechnician, saveOffice, saveRules, saveHoliday, removeHoliday, markPresent, undoPresent, month, photo };
 }
 
 module.exports = { ATTENDANCE_SCHEMA, attendance };

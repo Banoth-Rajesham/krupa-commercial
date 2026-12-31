@@ -134,6 +134,8 @@ app.delete('/api/rates/:id', remove('rates'));
 app.get('/api/attendance/team', staff.team);
 app.get('/api/attendance', staff.month);
 app.get('/api/attendance/:id/photo', staff.photo);
+app.put('/api/attendance/:id/:day', staff.markPresent);
+app.delete('/api/attendance/:id/:day', staff.undoPresent);
 app.put('/api/technicians/:id', staff.saveTechnician);
 app.put('/api/technicians/:id/outside', staff.allowOutside);
 app.put('/api/technicians/:id/salary', staff.saveSalary);

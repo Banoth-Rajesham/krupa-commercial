@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Copy, Eye, FileSpreadsheet, LocateFixed, MapPin, MessageCircle, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { Copy, Eye, FileSpreadsheet, LocateFixed, MapPin, MessageCircle, Pause, Pencil, Play, Plus, Trash2, Undo2, UserCheck } from 'lucide-react';
 import { apiRequest, jsonRequest } from '../api';
 import { BUSINESS } from '../business';
 import { Button, Confirm, Empty, Field, Modal, PageHeader, Stats, Tabs } from '../components/ui';
@@ -194,6 +194,7 @@ export default function Attendance({ notify }) {
   const [paying, setPaying] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [marking, setMarking] = useState(null);
   const month = day.slice(0, 7);
   const thisMonth = team?.today.slice(0, 7);
 
@@ -236,6 +237,15 @@ export default function Attendance({ notify }) {
     await apiRequest(`technicians/${technician.id}`, { method: 'DELETE' });
     setTeam(t => ({ ...t, technicians: t.technicians.filter(x => x.id !== technician.id) }));
   }, 'Technician deleted.');
+  // For a technician who came but could not check in
+  const markPresent = ({ id, name }) => attempt(async () => {
+    const saved = await apiRequest(`attendance/${id}/${day}`, jsonRequest('PUT', {}));
+    setRecords(list => [...list.filter(r => r.id !== saved.id), saved]);
+  }, `${name} is marked present.`);
+  const undoPresent = ({ name, record }) => attempt(async () => {
+    await apiRequest(`attendance/${record.technicianId}/${record.day}`, { method: 'DELETE' });
+    setRecords(list => list.filter(r => r.id !== record.id));
+  }, `${name} is no longer marked present.`);
   const saveOffice = body => attempt(async () => { const office = await apiRequest('office', jsonRequest('PUT', body)); setTeam(t => ({ ...t, office })); }, 'Office location saved.');
   const saveRules = (body, message = 'Office timing saved.') => attempt(async () => { const saved = await apiRequest('attendance/rules', jsonRequest('PUT', body)); setTeam(t => ({ ...t, ...saved })); }, message);
   const setStopped = stopped => saveRules({ stopped }, stopped ? 'Attendance links stopped.' : 'Attendance links started.');
@@ -300,10 +310,14 @@ export default function Attendance({ notify }) {
                   {shown.map(({ id, name, designation, record, status, pay }) => (
                     <tr key={id}>
                       <td className="wide"><strong>{name}</strong>{designation && <span className="sub">{designation}</span>}</td>
-                      <td data-label="Check-in">{record ? <span className="tag tag-saved">{showTime(record.at)}</span> : status === 'absent' ? <span className="tag tag-bad">Absent</span> : status === 'waiting' ? <span className="tag tag-draft">Not yet</span> : status === 'holiday' ? 'Holiday' : '-'}</td>
-                      <td data-label="Place">{!record ? '-' : record.outside ? 'Outside office' : 'Office'}{record && record.distance !== null && <span className="sub">{`${Math.round(record.distance).toLocaleString('en-IN')} m from office`}</span>}</td>
+                      <td data-label="Check-in">{record ? <span className="tag tag-saved">{record.manual ? 'Present' : showTime(record.at)}</span> : status === 'absent' ? <span className="tag tag-bad">Absent</span> : status === 'waiting' ? <span className="tag tag-draft">Not yet</span> : status === 'holiday' ? 'Holiday' : '-'}</td>
+                      <td data-label="Place">{!record ? '-' : record.manual ? 'Marked by office' : record.outside ? 'Outside office' : 'Office'}{record && record.distance !== null && <span className="sub">{`${Math.round(record.distance).toLocaleString('en-IN')} m from office`}</span>}</td>
                       <td data-label="Salary for the day">{pay === null ? '-' : rupees(pay)}</td>
-                      <td className="row-actions">{record && <Button icon={Eye} onClick={() => setViewing(record)}>View</Button>}</td>
+                      <td className="row-actions">
+                        {record && !record.manual && <Button icon={Eye} onClick={() => setViewing(record)}>View</Button>}
+                        {record?.manual && <Button icon={Undo2} aria-label={`Undo present for ${name}`} onClick={() => undoPresent({ name, record })}>Undo</Button>}
+                        {(status === 'absent' || status === 'waiting') && <Button icon={UserCheck} aria-label={`Mark ${name} present`} onClick={() => setMarking({ id, name })}>Mark present</Button>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -325,7 +339,7 @@ export default function Attendance({ notify }) {
               <ol>
                 {days.map(d => {
                   const [letter, word] = BOX[d.status];
-                  return <li key={d.day} className={`is-${d.status}`} title={word && `${fromIso(d.day)}: ${word}${d.record ? ` ${showTime(d.record.at)}` : ''}`}><small>{Number(d.day.slice(8))} <span>{weekday(d.day)}</span></small><b aria-hidden="true">{letter}</b><span className="sr-only">{word}</span>{d.pay > 0 && <span className="pay">{rupees(d.pay)}</span>}</li>;
+                  return <li key={d.day} className={`is-${d.status}`} title={word && `${fromIso(d.day)}: ${word}${d.record?.manual ? ' (marked by office)' : d.record ? ` ${showTime(d.record.at)}` : ''}`}><small>{Number(d.day.slice(8))} <span>{weekday(d.day)}</span></small><b aria-hidden="true">{letter}</b><span className="sr-only">{word}</span>{d.pay > 0 && <span className="pay">{rupees(d.pay)}</span>}</li>;
                 })}
               </ol>
             </div>
@@ -368,6 +382,7 @@ export default function Attendance({ notify }) {
       {panel && <TechnicianPanel technician={panel.technician} used={team.technicians.map(t => t.designation).filter(Boolean)} onSave={saveTechnician} onClose={() => setPanel(null)} />}
       {paying && <SalaryPanel technician={paying} month={thisMonth} onSave={saveSalary} onClose={() => setPaying(null)} />}
       {deleting && <Confirm danger title={`Delete ${deleting.name}?`} action="Delete technician" message="Their link will stop working and their face will be removed. Their past attendance stays." onConfirm={() => removeTechnician(deleting)} onClose={() => setDeleting(null)} />}
+      {marking && <Confirm title={`Mark ${marking.name} present?`} action="Mark present" message={`Use this only if they came to work on ${fromIso(day)} but could not check in. It will show as marked by the office, and the day will be paid.`} onConfirm={() => markPresent(marking)} onClose={() => setMarking(null)} />}
       {viewing && (
         <Modal title={`${viewing.name}, ${showTime(viewing.at)}`} onClose={() => setViewing(null)} footer={<Button icon={MapPin} href={mapLink(viewing)} target="_blank" rel="noreferrer">See place on map</Button>}>
           {viewing.hasPhoto ? <img className="check-photo" src={`/api/attendance/${viewing.id}/photo`} alt={`${viewing.name} at check-in`} /> : <p>Photos are deleted after 60 days.</p>}

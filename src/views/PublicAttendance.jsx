@@ -157,7 +157,7 @@ export default function PublicAttendance() {
     try {
       const found = await post('open');
       setPerson(found);
-      if (found.checkedInAt) { setStep({ name: 'done', at: found.checkedInAt }); return; }
+      if (found.checkedInAt) { setStep({ name: 'done', at: found.checkedInAt, byOffice: found.byOffice }); return; }
       if (found.closed) { setStep({ name: 'closed', text: found.closed, retry: true }); return; }
       if (!found.hasFace) { setStep({ name: 'closed', text: 'Your face photo is not added yet. Tell the office.' }); return; }
       setStep({ name: 'ready' });
@@ -216,7 +216,7 @@ export default function PublicAttendance() {
           )}
           {step.name === 'locating' && <Status tone="wait" icon={MapPin} title="Checking your location" role="status"><p>Stay where you are…</p></Status>}
           {step.name === 'camera' && <Camera onFace={onFace} onDone={onDone} onProblem={onProblem} />}
-          {step.name === 'done' && <Status tone="good" icon={CircleCheck} title={`Checked in at ${showTime(step.at)}`} role="status"><p>You are done for today.</p></Status>}
+          {step.name === 'done' && <Status tone="good" icon={CircleCheck} title={step.byOffice ? 'The office marked you present' : `Checked in at ${showTime(step.at)}`} role="status"><p>You are done for today.</p></Status>}
         </section>
       </div>
     </PublicPage>
