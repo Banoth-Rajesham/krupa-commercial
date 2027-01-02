@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Eye, FileCheck, FilePlus2, Link, Plus, Save, Trash2 } from 'lucide-react';
 import { Button, Field, PageHeader } from '../components/ui';
 import { DOC_TYPES } from '../lib/docTypes';
+import { WORK_ORDER_CUSTOMER } from '../business';
 import FileDrop from '../components/FileDrop';
 import LivePreview from '../components/LivePreview';
 import { blankItem, documentProblems, documentTotals, fromIso, gstinProblem, money, splitTax, toIso } from '../lib/gst';
@@ -71,6 +72,7 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
       // A quotation keeps its own number and date.
       if (isQuote) { delete updates.invoiceNo; delete updates.date; }
       const found = Object.keys(updates).length;
+      if (found && isOrder) Object.assign(updates, WORK_ORDER_CUSTOMER);
       if (found) onChange(updates);
       if (order?.received) {
         const total = updates.items ? documentTotals({ ...doc, ...updates }).total : 0;
@@ -114,7 +116,7 @@ export default function Editor({ type, doc, totals, status, saving, customers, l
       <div className={`editor-grid ${live ? 'with-preview' : ''}`}>
         <div className="editor-form">
           <FileDrop title="Fill from a PDF or photo" status={upload} onFile={handleFile}
-            hint={!isOrder ? <><span className="wide-only">Drag a file here or choose one. </span>{`It reads the customer${isQuote ? '' : ', date'} and items into this ${word}.`}</> : <><span className="wide-only">Drag the work order you received here, or choose the file. </span>It fills in the customer, order number, date and items.</>} />
+            hint={!isOrder ? <><span className="wide-only">Drag a file here or choose one. </span>{`It reads the customer${isQuote ? '' : ', date'} and items into this ${word}.`}</> : <><span className="wide-only">Drag the work order you received here, or choose the file. </span>It fills in the order number, date and items. The customer is always Blue Star.</>} />
 
           <section className="card">
             <h2>Customer</h2>

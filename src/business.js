@@ -19,12 +19,15 @@ export const DEFAULT_DETAILS = {
   bankHolder: 'Krupa Enterprises',
 };
 
-// Used when an uploaded work order shows the GSTIN but not the full address.
-export const KNOWN_CUSTOMERS = [{
+// Every work order invoice is addressed to Blue Star. The site and end customer printed on their order are not used.
+export const WORK_ORDER_CUSTOMER = {
   customerGstn: '36AAACB4487D1ZT',
   customerName: 'BLUE STAR LIMITED',
   customerAddress: 'Ashoka Raghupati Chambers, No 1-10-60-64\n4th Floor, S P Road, Begumpet,\nHyderabad, Telangana- 500016 India\nState: TELANGANA Code: 36',
-}];
+};
+
+// Used when an uploaded work order shows the GSTIN but not the full address.
+export const KNOWN_CUSTOMERS = [WORK_ORDER_CUSTOMER];
 
 export const FIRST_INVOICE_NO = 'KE0034';
 export const FIRST_QUOTATION_NO = 'KE-Q-001';

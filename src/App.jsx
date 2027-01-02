@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, Mail, Menu, MessageCircle, Plus, Share2, X } from 'lucide-react';
-import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS } from './business';
+import { BUSINESS, DEFAULT_DETAILS, FIRST_INVOICE_NO, KNOWN_CUSTOMERS, QUOTATION_VALID_DAYS, WORK_ORDER_CUSTOMER } from './business';
 import { apiRequest, jsonRequest } from './api';
 import { DOC_TYPES, countsAsSale } from './lib/docTypes';
 import { NAV } from './lib/nav';
@@ -147,7 +147,9 @@ export default function App() {
   // Compared after the same clean-up that opening a record does, so an opened record counts as saved.
   const matches = record => Boolean(record?.data?.items) && sameDocument(cleanDraft(record.data), doc);
   const isSaved = type => matches(history.find(h => h.type === type && h.id === doc.invoiceNo));
-  const hasContent = Boolean(doc.customerName || doc.items.some(i => i.description || Number(i.unitCost)));
+  // A new work order already has Blue Star filled in, so that alone is not unfinished work.
+  const prefilled = doc.kind === 'WorkOrder' && doc.customerName === WORK_ORDER_CUSTOMER.customerName;
+  const hasContent = Boolean((doc.customerName && !prefilled) || doc.workOrderNo || doc.items.some(i => i.description || Number(i.unitCost)));
   const unsaved = hasContent && !Object.keys(DOC_TYPES).some(isSaved);
 
   // All documents share one form, so the draft remembers which one it was started as.
@@ -175,7 +177,7 @@ export default function App() {
 
   const newDocument = (type, records) => {
     const details = Object.fromEntries(Object.keys(DEFAULT_DETAILS).map(k => [k, doc[k] ?? DEFAULT_DETAILS[k]]));
-    const extra = type === 'Quotation' ? { validUntil: daysFromToday(QUOTATION_VALID_DAYS), terms: '' } : {};
+    const extra = type === 'Quotation' ? { validUntil: daysFromToday(QUOTATION_VALID_DAYS), terms: '' } : type === 'WorkOrder' ? WORK_ORDER_CUSTOMER : {};
     return { ...blankDocument(details, numberFor(type, records)), ...extra, kind: type, editedAt: Date.now() };
   };
   const startNew = type => keepDraft(() => {

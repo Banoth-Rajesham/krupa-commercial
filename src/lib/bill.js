@@ -219,7 +219,8 @@ const ORDER_ROW = /^(\d{1,4})\s+(.+?)\s+([\d,]+\.\d{3})\s*(?:([a-z]{1,6})\s+)?([
 const toNumber = v => Number(v.replace(/,/g, ''));
 
 // Rows such as "10  FR_SER_CHARG  1.000 EA  25,740.00  25,740.00  CGST:9.00%  4,633.20  30,373.20",
-// with the rest of the description on the lines below.
+// with the rest of the description on the lines below. Some orders print CGST and SGST as two amounts under each other,
+// so the row itself then shows only half of the tax.
 function orderItems(rows) {
   const lineOf = row => row.map(c => c.text).join(' ').replace(/[|[\]{}~‘’]/g, ' ').replace(/\s+/g, ' ').trim();
   const items = [];
@@ -230,11 +231,13 @@ function orderItems(rows) {
     const match = lineOf(row.slice(from)).match(ORDER_ROW);
     const startX = row[from].x - row[from].h;
     const amounts = (match[5].replace(/[\d.]+\s*%/g, ' ').match(/\d[\d,]*\.\d{2}(?!\d)/g) || []).map(toNumber);
-    const [unitCost, amount] = amounts;
-    const [gst, gross] = amounts.slice(-2);
+    const [unitCost] = amounts;
+    const [tax, gross] = amounts.slice(-2);
     const qty = toNumber(match[3]);
-    // Only accept the row when its own sums agree.
-    if (amounts.length < 4 || Math.abs(qty * unitCost - amount) > 0.02 || Math.abs(amount + gst - gross) > 0.02) return;
+    const amount = qty * unitCost;
+    // Only accept the row when its own sums agree. The amount before tax is calculated, because photos often misread it.
+    const gst = [tax, 2 * tax].find(v => Math.abs(amount + v - gross) <= 0.03);
+    if (amounts.length < 3 || gst === undefined || gst > amount * 0.4 + 0.02) return;
     const qtyX = row.find(c => c.text.includes(match[3])).x;
     const lines = [match[2]];
     let unit = match[4];
@@ -249,7 +252,7 @@ function orderItems(rows) {
       unit ||= under?.text;
       taxCode ||= next.find(c => c.x > qtyX && /^[A-Z]\d$/.test(c.text))?.text || '';
       const part = next.filter(c => c !== under && c.x >= startX && c.x < qtyX && c.end <= qtyX + c.h).map(c => c.text).join(' ').trim();
-      if (part) lines.push(part);
+      if (/[a-z\d]/i.test(part)) lines.push(part);
     }
     items.push({
       siNo: match[1], lineNo: match[1], description: lines.join(' '), taxCode, qty, uom: (unit || 'Nos').toUpperCase() === 'NOS' ? 'Nos' : unit.toUpperCase(), unitCost,
@@ -262,14 +265,16 @@ function orderItems(rows) {
 const ownLetterhead = rows => rows.slice(0, 2).some(row => row.length === 1 && isOwn(row[0].text));
 
 // The order number and date. "received" is true when the customer sent it, false for a copy of our own work order.
-export function readOrder({ words }) {
+export function readOrder({ words, second }) {
   const rows = toCells(words);
   const workOrderNo = valueFor(rows, ORDER_NO, pickNumber);
   if (!workOrderNo) return null;
   const line = rows.map(r => r.map(c => c.text).join(' ')).find(t => ORDER_NO.test(t) && t.includes(workOrderNo)) || '';
   const total = rows.map(r => r.map(c => c.text).join(' ')).find(t => /total\s*(?:WO|PO|order)?\s*(?:amount|value)(?!\s*in)/i.test(t));
+  // A photo is read twice. The reading that found more items is used.
+  const [items, others] = [orderItems(rows), second ? orderItems(toCells(second.words)) : []];
   return {
-    workOrderNo, received: !ownLetterhead(rows), items: orderItems(rows),
+    workOrderNo, received: !ownLetterhead(rows), items: others.length > items.length ? others : items,
     woDate: pickDate(line.slice(line.indexOf(workOrderNo) + workOrderNo.length))
       || valueFor(rows, /\b(?:WO|work order|order)\s*(?:date|dt)\b\.?\s*:?/i, pickDate) || valueFor(rows, /\bR\.?\s*Dt\b\.?\s*:?/i, pickDate),
     total: Math.max(0, ...amountsIn(total || '', false)),
